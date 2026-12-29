@@ -1,4 +1,5 @@
 // app/(tabs)/settings.tsx
+import { isLocalBeta } from "@/lib/localBeta";
 import React, { useState } from "react";
 import {
   Alert,
@@ -211,7 +212,7 @@ export default function SettingsScreen() {
       >
         <Text style={[styles.headerTitle, { color: theme.textPrimary }]}>Settings</Text>
         <Text style={[styles.headerSubtitle, { color: theme.textSecondary }]}>
-          Monetization, cloud sync, households & backups
+          {isLocalBeta ? "Local inventory and backups" : "Monetization, cloud sync, households & backups"}
         </Text>
       </View>
 
@@ -221,166 +222,177 @@ export default function SettingsScreen() {
           { paddingBottom: 110 + insets.bottom },
         ]}
       >
-        {/* Entitlement / Membership Card */}
-        <View style={[styles.membershipCard, { backgroundColor: theme.card, borderColor: theme.brandPrimary }]}>
-          <View style={styles.tierHeader}>
-            <View>
-              <Text style={[styles.tierLabel, { color: theme.textMuted }]}>CURRENT PLAN</Text>
-              <Text style={[styles.tierTitle, { color: theme.textPrimary }]}>
-                {tier === "pro"
-                  ? "Where Is It? Pro"
-                  : tier === "ad_free_lifetime"
-                  ? "Ad-Free Lifetime"
-                  : "Where Is It? Free"}
-              </Text>
-            </View>
-            <View
-              style={[
-                styles.tierBadge,
-                tier === "pro" && [styles.tierBadgePro, { backgroundColor: theme.brandPrimaryMuted }],
-                tier === "ad_free_lifetime" && styles.tierBadgeAdFree,
-              ]}
-            >
-              <Text style={[styles.tierBadgeText, { color: theme.brandPrimary }]}>
-                {tier === "pro" ? "ACTIVE" : tier === "ad_free_lifetime" ? "PURCHASED" : "STANDARD"}
-              </Text>
-            </View>
+        {isLocalBeta ? (
+          <View style={[styles.card, { backgroundColor: theme.card, borderColor: theme.border }]}>
+            <Text style={[styles.cardBodyText, { color: theme.textSecondary }]}>
+              Local beta. Inventory stays on this device. Accounts, cloud sync, Household sharing, and AI are unavailable in this build.
+            </Text>
           </View>
-
-          <Text style={[styles.tierDesc, { color: theme.textSecondary }]}>
-            {tier === "pro"
-              ? "All features unlocked: no ads, cloud sync, box QR codes, AI item recognition, shared household (up to 5 members)."
-              : tier === "ad_free_lifetime"
-              ? "Permanent ad removal active. Upgrade to Pro for cloud sync and QR labels."
-              : "Standard local inventory with bottom banner ads. Upgrade to remove ads or unlock Pro."}
-          </Text>
-
-          {isPro && (
-            <View style={styles.quotaRow}>
-              <Icon name="sparkles" size={16} color="#4F8A8B" />
-              <Text style={styles.quotaText}>
-                AI Recognition Quota: {aiQuotaRemaining} / {aiQuotaLimit} requests remaining this billing period
-              </Text>
-            </View>
-          )}
-
-          <View style={styles.planButtonsRow}>
-            {tier !== "pro" && (
-              <TouchableOpacity
-                onPress={() => router.push("/paywall")}
-                style={styles.upgradeButton}
-              >
-                <Icon name="star" size={16} color="#FFFFFF" />
-                <Text style={styles.upgradeButtonText}>
-                  {tier === "free" ? "Upgrade to Pro ($3.99/mo)" : "Get Pro ($3.99/mo)"}
+        ) : (
+          <>
+          {/* Entitlement / Membership Card */}
+          <View style={[styles.membershipCard, { backgroundColor: theme.card, borderColor: theme.brandPrimary }]}>
+            <View style={styles.tierHeader}>
+              <View>
+                <Text style={[styles.tierLabel, { color: theme.textMuted }]}>CURRENT PLAN</Text>
+                <Text style={[styles.tierTitle, { color: theme.textPrimary }]}>
+                  {tier === "pro"
+                    ? "Where Is It? Pro"
+                    : tier === "ad_free_lifetime"
+                    ? "Ad-Free Lifetime"
+                    : "Where Is It? Free"}
                 </Text>
-              </TouchableOpacity>
+              </View>
+              <View
+                style={[
+                  styles.tierBadge,
+                  tier === "pro" && [styles.tierBadgePro, { backgroundColor: theme.brandPrimaryMuted }],
+                  tier === "ad_free_lifetime" && styles.tierBadgeAdFree,
+                ]}
+              >
+                <Text style={[styles.tierBadgeText, { color: theme.brandPrimary }]}>
+                  {tier === "pro" ? "ACTIVE" : tier === "ad_free_lifetime" ? "PURCHASED" : "STANDARD"}
+                </Text>
+              </View>
+            </View>
+
+            <Text style={[styles.tierDesc, { color: theme.textSecondary }]}>
+              {tier === "pro"
+                ? "All features unlocked: no ads, cloud sync, box QR codes, AI item recognition, shared household (up to 5 members)."
+                : tier === "ad_free_lifetime"
+                ? "Permanent ad removal active. Upgrade to Pro for cloud sync and QR labels."
+                : "Standard local inventory with bottom banner ads. Upgrade to remove ads or unlock Pro."}
+            </Text>
+
+            {isPro && (
+              <View style={styles.quotaRow}>
+                <Icon name="sparkles" size={16} color="#4F8A8B" />
+                <Text style={styles.quotaText}>
+                  AI Recognition Quota: {aiQuotaRemaining} / {aiQuotaLimit} requests remaining this billing period
+                </Text>
+              </View>
             )}
 
-            <TouchableOpacity
-              onPress={async () => {
-                await restorePurchases();
-                Alert.alert("Purchases Restored", "Checked store status and restored any existing purchases.");
-              }}
-              style={styles.restoreButton}
-            >
-              <Text style={styles.restoreButtonText}>Restore Purchases</Text>
-            </TouchableOpacity>
-          </View>
-        </View>
-
-        {/* Cloud Synchronization Section */}
-        <Text style={[styles.sectionHeader, { color: theme.textSecondary }]}>CLOUD SYNCHRONIZATION</Text>
-        <View style={[styles.card, { backgroundColor: theme.card, borderColor: theme.border }]}>
-          <View style={styles.row}>
-            <View style={styles.rowIcon}>
-              <Icon name="cloud-upload-outline" size={20} color={theme.brandPrimary} />
-            </View>
-            <View style={styles.rowContent}>
-              <Text style={[styles.rowTitle, { color: theme.textPrimary }]}>Cloud Inventory Backup</Text>
-              <Text style={[styles.rowSubtitle, { color: theme.textSecondary }]}>
-                {isPro
-                  ? user
-                    ? "Automatic synchronization active"
-                    : "Sign in to enable cross-device sync"
-                  : "Requires Where Is It? Pro subscription"}
-              </Text>
-            </View>
-            <TouchableOpacity
-              onPress={handleSyncNow}
-              disabled={syncing}
-              style={[
-                styles.smallButton,
-                { backgroundColor: theme.brandPrimary },
-                !isPro && styles.smallButtonDisabled,
-              ]}
-            >
-              <Text style={styles.smallButtonText}>
-                {syncing ? "Syncing…" : "Sync Now"}
-              </Text>
-            </TouchableOpacity>
-          </View>
-        </View>
-
-        {/* Shared Household Section */}
-        <Text style={[styles.sectionHeader, { color: theme.textSecondary }]}>SHARED HOUSEHOLD</Text>
-        <View style={[styles.card, { backgroundColor: theme.card, borderColor: theme.border }]}>
-          {profile?.householdId ? (
-            <View>
-              <View style={styles.row}>
-                <View style={styles.rowIcon}>
-                  <Icon name="people-outline" size={20} color={theme.brandPrimary} />
-                </View>
-                <View style={styles.rowContent}>
-                  <Text style={[styles.rowTitle, { color: theme.textPrimary }]}>Household Inventory</Text>
-                  <Text style={[styles.rowSubtitle, { color: theme.textSecondary }]}>
-                    Role: {profile.householdRole === "owner" ? "Owner (Admin)" : "Member"}
+            <View style={styles.planButtonsRow}>
+              {tier !== "pro" && (
+                <TouchableOpacity
+                  onPress={() => router.push("/paywall")}
+                  style={styles.upgradeButton}
+                >
+                  <Icon name="star" size={16} color="#FFFFFF" />
+                  <Text style={styles.upgradeButtonText}>
+                    {tier === "free" ? "Upgrade to Pro ($3.99/mo)" : "Get Pro ($3.99/mo)"}
                   </Text>
-                </View>
-                {profile.householdRole === "owner" && (
-                  <TouchableOpacity
-                    onPress={handleGenerateInvite}
-                    style={[styles.smallButton, { backgroundColor: theme.brandPrimary }]}
-                  >
-                    <Text style={styles.smallButtonText}>Invite</Text>
-                  </TouchableOpacity>
-                )}
-              </View>
-            </View>
-          ) : (
-            <View>
-              <Text style={[styles.cardBodyText, { color: theme.textSecondary }]}>
-                Share your inventory with up to 5 family members or roommates under one Where Is It? Pro subscription.
-              </Text>
-              <View style={styles.actionButtonGroup}>
-                <TouchableOpacity
-                  onPress={() => {
-                    if (!isPro) {
-                      Alert.alert("Pro Required", "Household sharing requires an active Where Is It? Pro subscription.", [
-                        { text: "View Plans", onPress: () => router.push("/paywall") },
-                        { text: "Cancel", style: "cancel" },
-                      ]);
-                      return;
-                    }
-                    setHouseholdModalVisible(true);
-                  }}
-                  style={[styles.actionButton, { backgroundColor: theme.surface, borderColor: theme.border }]}
-                >
-                  <Icon name="home-outline" size={16} color={theme.brandPrimary} />
-                  <Text style={[styles.actionButtonText, { color: theme.brandPrimary }]}>Create Household</Text>
                 </TouchableOpacity>
+              )}
 
-                <TouchableOpacity
-                  onPress={() => setJoinModalVisible(true)}
-                  style={[styles.actionButton, { backgroundColor: theme.surface, borderColor: theme.border }]}
-                >
-                  <Icon name="enter-outline" size={16} color={theme.brandPrimary} />
-                  <Text style={[styles.actionButtonText, { color: theme.brandPrimary }]}>Join with Code</Text>
-                </TouchableOpacity>
-              </View>
+              <TouchableOpacity
+                onPress={async () => {
+                  await restorePurchases();
+                  Alert.alert("Purchases Restored", "Checked store status and restored any existing purchases.");
+                }}
+                style={styles.restoreButton}
+              >
+                <Text style={styles.restoreButtonText}>Restore Purchases</Text>
+              </TouchableOpacity>
             </View>
-          )}
-        </View>
+          </View>
+
+          {/* Cloud Synchronization Section */}
+          <Text style={[styles.sectionHeader, { color: theme.textSecondary }]}>CLOUD SYNCHRONIZATION</Text>
+          <View style={[styles.card, { backgroundColor: theme.card, borderColor: theme.border }]}>
+            <View style={styles.row}>
+              <View style={styles.rowIcon}>
+                <Icon name="cloud-upload-outline" size={20} color={theme.brandPrimary} />
+              </View>
+              <View style={styles.rowContent}>
+                <Text style={[styles.rowTitle, { color: theme.textPrimary }]}>Cloud Inventory Backup</Text>
+                <Text style={[styles.rowSubtitle, { color: theme.textSecondary }]}>
+                  {isPro
+                    ? user
+                      ? "Automatic synchronization active"
+                      : "Sign in to enable cross-device sync"
+                    : "Requires Where Is It? Pro subscription"}
+                </Text>
+              </View>
+              <TouchableOpacity
+                onPress={handleSyncNow}
+                disabled={syncing}
+                style={[
+                  styles.smallButton,
+                  { backgroundColor: theme.brandPrimary },
+                  !isPro && styles.smallButtonDisabled,
+                ]}
+              >
+                <Text style={styles.smallButtonText}>
+                  {syncing ? "Syncing…" : "Sync Now"}
+                </Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+
+          {/* Shared Household Section */}
+          <Text style={[styles.sectionHeader, { color: theme.textSecondary }]}>SHARED HOUSEHOLD</Text>
+          <View style={[styles.card, { backgroundColor: theme.card, borderColor: theme.border }]}>
+            {profile?.householdId ? (
+              <View>
+                <View style={styles.row}>
+                  <View style={styles.rowIcon}>
+                    <Icon name="people-outline" size={20} color={theme.brandPrimary} />
+                  </View>
+                  <View style={styles.rowContent}>
+                    <Text style={[styles.rowTitle, { color: theme.textPrimary }]}>Household Inventory</Text>
+                    <Text style={[styles.rowSubtitle, { color: theme.textSecondary }]}>
+                      Role: {profile.householdRole === "owner" ? "Owner (Admin)" : "Member"}
+                    </Text>
+                  </View>
+                  {profile.householdRole === "owner" && (
+                    <TouchableOpacity
+                      onPress={handleGenerateInvite}
+                      style={[styles.smallButton, { backgroundColor: theme.brandPrimary }]}
+                    >
+                      <Text style={styles.smallButtonText}>Invite</Text>
+                    </TouchableOpacity>
+                  )}
+                </View>
+              </View>
+            ) : (
+              <View>
+                <Text style={[styles.cardBodyText, { color: theme.textSecondary }]}>
+                  Share your inventory with up to 5 family members or roommates under one Where Is It? Pro subscription.
+                </Text>
+                <View style={styles.actionButtonGroup}>
+                  <TouchableOpacity
+                    onPress={() => {
+                      if (!isPro) {
+                        Alert.alert("Pro Required", "Household sharing requires an active Where Is It? Pro subscription.", [
+                          { text: "View Plans", onPress: () => router.push("/paywall") },
+                          { text: "Cancel", style: "cancel" },
+                        ]);
+                        return;
+                      }
+                      setHouseholdModalVisible(true);
+                    }}
+                    style={[styles.actionButton, { backgroundColor: theme.surface, borderColor: theme.border }]}
+                  >
+                    <Icon name="home-outline" size={16} color={theme.brandPrimary} />
+                    <Text style={[styles.actionButtonText, { color: theme.brandPrimary }]}>Create Household</Text>
+                  </TouchableOpacity>
+
+                  <TouchableOpacity
+                    onPress={() => setJoinModalVisible(true)}
+                    style={[styles.actionButton, { backgroundColor: theme.surface, borderColor: theme.border }]}
+                  >
+                    <Icon name="enter-outline" size={16} color={theme.brandPrimary} />
+                    <Text style={[styles.actionButtonText, { color: theme.brandPrimary }]}>Join with Code</Text>
+                  </TouchableOpacity>
+                </View>
+              </View>
+            )}
+          </View>
+
+          </>
+        )}
 
         {/* Local Backup & Restore */}
         <Text style={[styles.sectionHeader, { color: theme.textSecondary }]}>BACKUP, EXPORT & RESTORE</Text>
@@ -392,7 +404,7 @@ export default function SettingsScreen() {
             <View style={styles.rowContent}>
               <Text style={[styles.rowTitle, { color: theme.textPrimary }]}>Export Portable Backup</Text>
               <Text style={[styles.rowSubtitle, { color: theme.textSecondary }]}>
-                Save complete inventory & photos to a JSON file
+                Save Personal inventory & photos to a JSON file
               </Text>
             </View>
             <Icon name="chevron-forward" size={18} color={theme.textMuted} />
@@ -417,49 +429,54 @@ export default function SettingsScreen() {
           </TouchableOpacity>
         </View>
 
-        {/* Account Profile & Security */}
-        <Text style={[styles.sectionHeader, { color: theme.textSecondary }]}>ACCOUNT & IDENTITY</Text>
-        <View style={[styles.card, { backgroundColor: theme.card, borderColor: theme.border }]}>
-          {user ? (
-            <View>
-              <View style={styles.row}>
-                <View style={styles.rowIcon}>
-                  <Icon name="person-circle-outline" size={24} color={theme.brandPrimary} />
+        {!isLocalBeta && (
+          <>
+          {/* Account Profile & Security */}
+          <Text style={[styles.sectionHeader, { color: theme.textSecondary }]}>ACCOUNT & IDENTITY</Text>
+          <View style={[styles.card, { backgroundColor: theme.card, borderColor: theme.border }]}>
+            {user ? (
+              <View>
+                <View style={styles.row}>
+                  <View style={styles.rowIcon}>
+                    <Icon name="person-circle-outline" size={24} color={theme.brandPrimary} />
+                  </View>
+                  <View style={styles.rowContent}>
+                    <Text style={[styles.rowTitle, { color: theme.textPrimary }]}>{user.email || "Authenticated User"}</Text>
+                    <Text style={[styles.rowSubtitle, { color: theme.textSecondary }]}>UID: {user.uid.slice(0, 12)}…</Text>
+                  </View>
+                  <TouchableOpacity onPress={signOut} style={[styles.smallButtonOutline, { borderColor: theme.border }]}>
+                    <Text style={[styles.smallButtonOutlineText, { color: theme.textSecondary }]}>Sign Out</Text>
+                  </TouchableOpacity>
                 </View>
-                <View style={styles.rowContent}>
-                  <Text style={[styles.rowTitle, { color: theme.textPrimary }]}>{user.email || "Authenticated User"}</Text>
-                  <Text style={[styles.rowSubtitle, { color: theme.textSecondary }]}>UID: {user.uid.slice(0, 12)}…</Text>
-                </View>
-                <TouchableOpacity onPress={signOut} style={[styles.smallButtonOutline, { borderColor: theme.border }]}>
-                  <Text style={[styles.smallButtonOutlineText, { color: theme.textSecondary }]}>Sign Out</Text>
+
+                <View style={[styles.divider, { backgroundColor: theme.border }]} />
+
+                <TouchableOpacity
+                  onPress={confirmDeleteAccount}
+                  style={styles.dangerRow}
+                >
+                  <Icon name="trash-outline" size={18} color={theme.danger} />
+                  <Text style={[styles.dangerText, { color: theme.danger }]}>Delete Cloud Account</Text>
                 </TouchableOpacity>
               </View>
+            ) : (
+              <View>
+                <Text style={[styles.cardBodyText, { color: theme.textSecondary }]}>
+                  You are currently using Where Is It? offline without an account. Sign in to link cloud sync and shared households.
+                </Text>
+                <TouchableOpacity
+                  onPress={() => setAuthModalVisible(true)}
+                  style={[styles.signInButton, { backgroundColor: theme.brandPrimary }]}
+                >
+                  <Icon name="log-in-outline" size={18} color="#FFFFFF" />
+                  <Text style={styles.signInButtonText}>Sign In / Create Account</Text>
+                </TouchableOpacity>
+              </View>
+            )}
+          </View>
 
-              <View style={[styles.divider, { backgroundColor: theme.border }]} />
-
-              <TouchableOpacity
-                onPress={confirmDeleteAccount}
-                style={styles.dangerRow}
-              >
-                <Icon name="trash-outline" size={18} color={theme.danger} />
-                <Text style={[styles.dangerText, { color: theme.danger }]}>Delete Cloud Account</Text>
-              </TouchableOpacity>
-            </View>
-          ) : (
-            <View>
-              <Text style={[styles.cardBodyText, { color: theme.textSecondary }]}>
-                You are currently using Where Is It? offline without an account. Sign in to link cloud sync and shared households.
-              </Text>
-              <TouchableOpacity
-                onPress={() => setAuthModalVisible(true)}
-                style={[styles.signInButton, { backgroundColor: theme.brandPrimary }]}
-              >
-                <Icon name="log-in-outline" size={18} color="#FFFFFF" />
-                <Text style={styles.signInButtonText}>Sign In / Create Account</Text>
-              </TouchableOpacity>
-            </View>
-          )}
-        </View>
+          </>
+        )}
 
         {/* App Info & Legal */}
         <View style={styles.footer}>

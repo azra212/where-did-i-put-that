@@ -1,3 +1,4 @@
+import { isLocalBeta } from "@/lib/localBeta";
 // app/edit-item/[id].tsx
 import React, { useEffect, useState } from "react";
 import {
@@ -64,7 +65,8 @@ export default function EditItemScreen() {
 
         setLocations(locs);
 
-        if (loadedItem) {
+        setItem(null);
+        if (loadedItem && (!isLocalBeta || loadedItem.scope === "personal")) {
           setItem(loadedItem);
           setName(loadedItem.name);
           setDescription(loadedItem.description || "");
@@ -110,11 +112,6 @@ export default function EditItemScreen() {
   const handlePickPhoto = async () => {
     if (!id) return;
     try {
-      const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
-      if (!perm.granted) {
-        Alert.alert("Permission Required", "Photo access is needed.");
-        return;
-      }
       const result = await ImagePicker.launchImageLibraryAsync({
         quality: 0.8,
       });

@@ -84,3 +84,8 @@ jest.mock("./lib/db", () => ({
   getAll: jest.fn(),
   getFirst: jest.fn(),
 }));
+
+jest.mock("expo-constants", () => ({
+  __esModule: true,
+  default: { expoConfig: { extra: {} } },
+}));

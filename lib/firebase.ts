@@ -1,10 +1,10 @@
 // lib/firebase.ts
+import { isLocalBeta } from "@/lib/localBeta";
 import { initializeApp, getApps, getApp, FirebaseApp } from "firebase/app";
-import { getAuth, initializeAuth, Auth } from "firebase/auth";
+import { getAuth, Auth } from "firebase/auth";
 import { getFirestore, Firestore } from "firebase/firestore";
 import { getStorage, FirebaseStorage } from "firebase/storage";
 import { getFunctions, Functions } from "firebase/functions";
-import AsyncStorage from "@react-native-async-storage/async-storage";
 
 // Production Firebase Configuration
 // Environment variables can override these for local development or CI/CD
@@ -25,25 +25,28 @@ let functions: Functions;
 
 export function isFirebaseConfigured(): boolean {
   return (
+    !isLocalBeta &&
     Boolean(process.env.EXPO_PUBLIC_FIREBASE_API_KEY) &&
     !process.env.EXPO_PUBLIC_FIREBASE_API_KEY.includes("MOCK")
   );
 }
 
-try {
-  if (getApps().length === 0) {
-    app = initializeApp(firebaseConfig);
-  } else {
-    app = getApp();
-  }
+if (!isLocalBeta) {
+  try {
+    if (getApps().length === 0) {
+      app = initializeApp(firebaseConfig);
+    } else {
+      app = getApp();
+    }
 
-  // React Native persistence for Firebase Auth
-  auth = getAuth(app);
-  firestore = getFirestore(app);
-  storage = getStorage(app);
-  functions = getFunctions(app);
-} catch (e) {
-  console.warn("Firebase initialized in mock/fallback mode:", e);
+    // React Native persistence for Firebase Auth
+    auth = getAuth(app);
+    firestore = getFirestore(app);
+    storage = getStorage(app);
+    functions = getFunctions(app);
+  } catch (e) {
+    console.warn("Firebase initialized in mock/fallback mode:", e);
+  }
 }
 
 export { app, auth, firestore, storage, functions };

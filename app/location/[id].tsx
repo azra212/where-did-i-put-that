@@ -1,4 +1,6 @@
 // app/location/[id].tsx
+import QRCode from "react-native-qrcode-svg";
+import { isLocalBeta } from "@/lib/localBeta";
 import React, { useCallback, useState } from "react";
 import {
   ActivityIndicator,
@@ -106,7 +108,8 @@ export default function LocationDetailScreen() {
         listItems({ locationId: id, scope: "personal" }),
       ]);
 
-      if (loc) {
+      setLocation(null);
+      if (loc && (!isLocalBeta || loc.scope === "personal")) {
         setLocation(loc);
         setAllLocations(allLocs);
         setBreadcrumb(buildBreadcrumb(loc.id, allLocs));
@@ -517,7 +520,7 @@ export default function LocationDetailScreen() {
 
               <View style={styles.labelBody}>
                 <View style={styles.qrPlaceholder}>
-                  <Icon name="qr-code" size={60} color="#0F172A" />
+                  <QRCode value={formatLocationQrUri(location)} size={70} />
                 </View>
                 <View style={{ flex: 1 }}>
                   <Text style={[styles.labelLocName, { color: "#0F172A" }]}>{location.name}</Text>
@@ -532,29 +535,32 @@ export default function LocationDetailScreen() {
             </View>
 
             <Text style={[styles.labelDescription, { color: theme.textSecondary }]}>
-              Stick this QR label onto your storage box, tote, or cabinet. Anyone with access can scan it to instantly inspect what is stored inside.
+              {isLocalBeta
+                ? "Scan this code to find the location in an inventory that already contains it. Printing and PDF export are unavailable in this beta."
+                : "Stick this QR label onto a storage box to find the location in inventories that already contain it."}
             </Text>
 
-            {/* Action buttons */}
-            <View style={styles.qrActionRow}>
-              <TouchableOpacity
-                onPress={handlePrintLabel}
-                disabled={printing}
-                style={[styles.printButton, { backgroundColor: theme.brandPrimary }]}
-              >
-                <Icon name="print-outline" size={18} color="#FFFFFF" />
-                <Text style={styles.printButtonText}>Print Label</Text>
-              </TouchableOpacity>
+            {!isLocalBeta && (
+              <View style={styles.qrActionRow}>
+                <TouchableOpacity
+                  onPress={handlePrintLabel}
+                  disabled={printing}
+                  style={[styles.printButton, { backgroundColor: theme.brandPrimary }]}
+                >
+                  <Icon name="print-outline" size={18} color="#FFFFFF" />
+                  <Text style={styles.printButtonText}>Print Label</Text>
+                </TouchableOpacity>
 
-              <TouchableOpacity
-                onPress={handleShareLabelPdf}
-                disabled={printing}
-                style={[styles.sharePdfButton, { borderColor: theme.brandPrimary }]}
-              >
-                <Icon name="share-outline" size={18} color={theme.brandPrimary} />
-                <Text style={[styles.sharePdfButtonText, { color: theme.brandPrimary }]}>Export / Share PDF</Text>
-              </TouchableOpacity>
-            </View>
+                <TouchableOpacity
+                  onPress={handleShareLabelPdf}
+                  disabled={printing}
+                  style={[styles.sharePdfButton, { borderColor: theme.brandPrimary }]}
+                >
+                  <Icon name="share-outline" size={18} color={theme.brandPrimary} />
+                  <Text style={[styles.sharePdfButtonText, { color: theme.brandPrimary }]}>Export / Share PDF</Text>
+                </TouchableOpacity>
+              </View>
+            )}
           </View>
         </View>
       </Modal>

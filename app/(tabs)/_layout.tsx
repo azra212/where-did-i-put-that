@@ -3,10 +3,14 @@ import { Ionicons } from "@expo/vector-icons";
 import React from "react";
 import { View, TouchableOpacity, StyleSheet } from "react-native";
 import { useColorScheme } from "@/hooks/use-color-scheme";
-import AdBanner from "@/components/AdBanner";
+import { isLocalBeta } from "@/lib/localBeta";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { haptics } from "@/lib/haptics";
 import { Colors } from "@/constants/theme";
+
+const AdBanner = isLocalBeta
+  ? null
+  : (require("@/components/AdBanner") as typeof import("@/components/AdBanner")).default;
 
 export default function TabLayout() {
   const colorScheme = useColorScheme();
@@ -132,7 +136,7 @@ export default function TabLayout() {
       )}
 
       {/* Anchored AdMob Banner for Free Users */}
-      <AdBanner />
+      {AdBanner && <AdBanner />}
     </View>
   );
 }

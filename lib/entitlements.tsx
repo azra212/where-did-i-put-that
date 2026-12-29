@@ -1,7 +1,12 @@
 // lib/entitlements.ts
 import { useEffect, useState, useCallback, createContext, useContext, ReactNode } from "react";
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import Purchases, { CustomerInfo, PurchasesPackage } from "react-native-purchases";
+import type { CustomerInfo, PurchasesPackage } from "react-native-purchases";
+import { isLocalBeta } from "./localBeta";
+
+function getPurchases() {
+  return (require("react-native-purchases") as typeof import("react-native-purchases")).default;
+}
 import { Platform } from "react-native";
 
 export const PRODUCT_AD_FREE_LIFETIME = "whereisit_remove_ads_lifetime";
@@ -55,7 +60,7 @@ class EntitlementService {
   }
 
   async init(apiKey?: string): Promise<void> {
-    if (this.initialized) return;
+    if (isLocalBeta || this.initialized) return;
     this.initialized = true;
 
     // Use test/placeholder API key if none provided
@@ -63,7 +68,7 @@ class EntitlementService {
 
     try {
       if (key && !key.includes("sandbox_key")) {
-        await Purchases.configure({ apiKey: key });
+        await getPurchases().configure({ apiKey: key });
         this.revenueCatConfigured = true;
       } else {
         // In local/sandbox testing without live RevenueCat keys, configure safely
@@ -168,6 +173,11 @@ export function EntitlementProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const refreshEntitlements = useCallback(async () => {
+    if (isLocalBeta) {
+      setIsLoading(false);
+      return;
+    }
+
     try {
       setIsLoading(true);
       setError(null);
@@ -179,7 +189,7 @@ export function EntitlementProvider({ children }: { children: ReactNode }) {
 
       if (entitlementService.isConfigured()) {
         try {
-          const info = await Purchases.getCustomerInfo();
+          const info = await getPurchases().getCustomerInfo();
           setCustomerInfo(info);
 
           const hasProEntitlement = Boolean(info.entitlements.active[ENTITLEMENT_PRO]);
@@ -192,7 +202,7 @@ export function EntitlementProvider({ children }: { children: ReactNode }) {
           await entitlementService.setCachedAdFree(adFreeActive);
           await entitlementService.setCachedPro(proActive);
 
-          const offerings = await Purchases.getOfferings();
+          const offerings = await getPurchases().getOfferings();
           if (offerings.current && offerings.current.availablePackages) {
             setPackages(offerings.current.availablePackages);
           }
@@ -220,6 +230,7 @@ export function EntitlementProvider({ children }: { children: ReactNode }) {
   }, [refreshEntitlements]);
 
   const purchaseAdFreeLifetime = useCallback(async (): Promise<boolean> => {
+    if (isLocalBeta) return false;
     try {
       setIsLoading(true);
       setError(null);
@@ -227,7 +238,7 @@ export function EntitlementProvider({ children }: { children: ReactNode }) {
       if (entitlementService.isConfigured()) {
         const pkg = packages.find(p => p.product.identifier === PRODUCT_AD_FREE_LIFETIME);
         if (pkg) {
-          const { customerInfo } = await Purchases.purchasePackage(pkg);
+          const { customerInfo } = await getPurchases().purchasePackage(pkg);
           setCustomerInfo(customerInfo);
         }
       }
@@ -248,6 +259,7 @@ export function EntitlementProvider({ children }: { children: ReactNode }) {
   }, [evaluateTier, isHouseholdPro, isPro, packages]);
 
   const purchaseProMonthly = useCallback(async (): Promise<boolean> => {
+    if (isLocalBeta) return false;
     try {
       setIsLoading(true);
       setError(null);
@@ -255,7 +267,7 @@ export function EntitlementProvider({ children }: { children: ReactNode }) {
       if (entitlementService.isConfigured()) {
         const pkg = packages.find(p => p.product.identifier === PRODUCT_PRO_MONTHLY);
         if (pkg) {
-          const { customerInfo } = await Purchases.purchasePackage(pkg);
+          const { customerInfo } = await getPurchases().purchasePackage(pkg);
           setCustomerInfo(customerInfo);
         }
       }
@@ -275,12 +287,13 @@ export function EntitlementProvider({ children }: { children: ReactNode }) {
   }, [evaluateTier, isAdFree, isHouseholdPro, packages]);
 
   const restorePurchases = useCallback(async (): Promise<boolean> => {
+    if (isLocalBeta) return false;
     try {
       setIsLoading(true);
       setError(null);
 
       if (entitlementService.isConfigured()) {
-        const info = await Purchases.restorePurchases();
+        const info = await getPurchases().restorePurchases();
         setCustomerInfo(info);
 
         const hasPro = Boolean(info.entitlements.active[ENTITLEMENT_PRO]);
@@ -319,7 +332,7 @@ export function EntitlementProvider({ children }: { children: ReactNode }) {
   }, [evaluateTier, isAdFree, isPro]);
 
   const decrementAiQuota = useCallback((): boolean => {
-    if (aiQuotaUsed >= DEFAULT_AI_QUOTA_LIMIT) {
+    if (isLocalBeta || aiQuotaUsed >= DEFAULT_AI_QUOTA_LIMIT) {
       return false;
     }
     entitlementService.recordAiUsage().then((newVal) => {

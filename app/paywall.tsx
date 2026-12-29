@@ -11,7 +11,8 @@ import {
   View,
 } from "react-native";
 import { Ionicons as Icon } from "@expo/vector-icons";
-import { useRouter } from "expo-router";
+import { Redirect, useRouter } from "expo-router";
+import { isLocalBeta } from "@/lib/localBeta";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useColorScheme } from "@/hooks/use-color-scheme";
 import { Colors } from "@/constants/theme";
@@ -20,6 +21,10 @@ import { haptics } from "@/lib/haptics";
 import { useEntitlements } from "@/lib/entitlements";
 
 export default function PaywallScreen() {
+  return isLocalBeta ? <Redirect href="/(tabs)" /> : <Paywall />;
+}
+
+function Paywall() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const colorScheme = useColorScheme();

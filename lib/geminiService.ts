@@ -1,4 +1,5 @@
 // lib/geminiService.ts
+import { isLocalBeta } from "@/lib/localBeta";
 import { getPhotoBase64 } from "./photoService";
 import { entitlementService } from "./entitlements";
 
@@ -73,6 +74,7 @@ export async function recognizeItemWithGemini(
   imageUri: string,
   apiKey?: string,
 ): Promise<GeminiItemSuggestion> {
+  if (isLocalBeta) throw new Error("AI recognition is unavailable in the local beta.");
   const key = apiKey || process.env.EXPO_PUBLIC_GEMINI_API_KEY;
 
   if (!key) {

@@ -1,4 +1,5 @@
 // app/add-item.tsx
+import { isLocalBeta } from "@/lib/localBeta";
 import React, { useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
@@ -39,7 +40,7 @@ export default function AddItemScreen() {
     duplicateFromId?: string;
   }>();
   const insets = useSafeAreaInsets();
-  const { isPro, aiQuotaRemaining, decrementAiQuota } = useEntitlements();
+  const { isPro, aiQuotaRemaining } = useEntitlements();
   const { profile } = useAuth();
   const colorScheme = useColorScheme();
   const isDark = colorScheme === "dark";
@@ -84,7 +85,7 @@ export default function AddItemScreen() {
       if (duplicateFromId) {
         try {
           const source = await getItemById(duplicateFromId);
-          if (source) {
+          if (source && (!isLocalBeta || source.scope === "personal")) {
             setName(generateDuplicateName(source.name));
             setDescription(source.description || "");
             setPlaceDetail(source.location || "");
@@ -139,12 +140,6 @@ export default function AddItemScreen() {
   // Gallery pick
   const handlePickPhoto = async () => {
     try {
-      const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
-      if (!perm.granted) {
-        Alert.alert("Permission Needed", "Photo library access is needed to attach pictures.");
-        return;
-      }
-
       const result = await ImagePicker.launchImageLibraryAsync({
         mediaTypes: ImagePicker.MediaTypeOptions.Images,
         allowsMultipleSelection: false,
@@ -333,43 +328,45 @@ export default function AddItemScreen() {
             ))}
           </ScrollView>
 
-          {/* Gemini AI Recognition Trigger */}
-          <View style={[styles.aiCard, { backgroundColor: theme.card, borderColor: theme.border }]}>
-            <View style={styles.aiCardHeader}>
-              <View style={[styles.aiIconBadge, { backgroundColor: theme.brandPrimaryMuted }]}>
-                <Icon name="sparkles" size={18} color={theme.brandPrimary} />
+          {!isLocalBeta && (
+            <View style={[styles.aiCard, { backgroundColor: theme.card, borderColor: theme.border }]}>
+              <View style={styles.aiCardHeader}>
+                <View style={[styles.aiIconBadge, { backgroundColor: theme.brandPrimaryMuted }]}>
+                  <Icon name="sparkles" size={18} color={theme.brandPrimary} />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={[styles.aiTitle, { color: theme.textPrimary }]}>Google Gemini AI Recognition</Text>
+                  <Text style={[styles.aiSubtitle, { color: theme.textSecondary }]}>
+                    {isPro
+                      ? `Pro • ${aiQuotaRemaining} requests remaining this month`
+                      : "Pro feature • Auto-identify name, category & tags from photo"}
+                  </Text>
+                </View>
               </View>
-              <View style={{ flex: 1 }}>
-                <Text style={[styles.aiTitle, { color: theme.textPrimary }]}>Google Gemini AI Recognition</Text>
-                <Text style={[styles.aiSubtitle, { color: theme.textSecondary }]}>
-                  {isPro
-                    ? `Pro • ${aiQuotaRemaining} requests remaining this month`
-                    : "Pro feature • Auto-identify name, category & tags from photo"}
-                </Text>
-              </View>
+
+              <TouchableOpacity
+                onPress={handleRecognizeWithAi}
+                disabled={aiLoading}
+                style={[
+                  styles.aiButton,
+                  { backgroundColor: theme.brandPrimary },
+                  attachedPhotos.length === 0 && styles.aiButtonDisabled,
+                ]}
+              >
+                {aiLoading ? (
+                  <ActivityIndicator size="small" color="#FFFFFF" />
+                ) : (
+                  <>
+                    <Icon name="scan-outline" size={16} color="#FFFFFF" />
+                    <Text style={styles.aiButtonText}>Recognize with AI</Text>
+                  </>
+                )}
+              </TouchableOpacity>
+
+              {aiNote && <Text style={[styles.aiNoteText, { color: theme.brandPrimary }]}>{aiNote}</Text>}
             </View>
 
-            <TouchableOpacity
-              onPress={handleRecognizeWithAi}
-              disabled={aiLoading}
-              style={[
-                styles.aiButton,
-                { backgroundColor: theme.brandPrimary },
-                attachedPhotos.length === 0 && styles.aiButtonDisabled,
-              ]}
-            >
-              {aiLoading ? (
-                <ActivityIndicator size="small" color="#FFFFFF" />
-              ) : (
-                <>
-                  <Icon name="scan-outline" size={16} color="#FFFFFF" />
-                  <Text style={styles.aiButtonText}>Recognize with AI</Text>
-                </>
-              )}
-            </TouchableOpacity>
-
-            {aiNote && <Text style={[styles.aiNoteText, { color: theme.brandPrimary }]}>{aiNote}</Text>}
-          </View>
+          )}
 
           {/* Item Name (Required) */}
           <Text style={[styles.label, { color: theme.textSecondary }]}>Item Name *</Text>

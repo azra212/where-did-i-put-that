@@ -1,4 +1,5 @@
 // app/(tabs)/scan.tsx
+import { isLocalBeta } from "@/lib/localBeta";
 import React, { useState, useEffect } from "react";
 import {
   Alert,
@@ -40,7 +41,7 @@ export default function ScanScreen() {
     if (scanned) return;
     setScanned(true);
 
-    if (!isPro) {
+    if (!isLocalBeta && !isPro) {
       Alert.alert(
         "Where Is It? Pro Feature",
         "QR box scanning is a Where Is It? Pro feature. Upgrade to print and scan QR labels for your storage boxes.",
@@ -64,7 +65,7 @@ export default function ScanScreen() {
 
     // Verify location exists in SQLite
     const loc = await getLocationById(parsed.locationId);
-    if (!loc) {
+    if (!loc || (isLocalBeta && loc.scope !== "personal")) {
       haptics.errorNotification();
       Alert.alert(
         "Location Not Found",
@@ -147,7 +148,7 @@ export default function ScanScreen() {
             </View>
           )}
 
-          {!isPro && (
+          {!isLocalBeta && !isPro && (
             <Pressable
               onPress={() => router.push("/paywall")}
               style={styles.proPrompt}
