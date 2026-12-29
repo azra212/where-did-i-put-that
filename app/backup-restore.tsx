@@ -1,8 +1,9 @@
+import { errorMessage } from "@/lib/i18n";
+import { useI18n } from "@/lib/i18n/provider";
 // app/backup-restore.tsx
 import React, { useState } from "react";
 import {
   ActivityIndicator,
-  Alert,
   KeyboardAvoidingView,
   Platform,
   ScrollView,
@@ -28,6 +29,7 @@ import {
 } from "@/lib/backupService";
 
 export default function BackupRestoreScreen() {
+  const { t, count, alert } = useI18n();
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const colorScheme = useColorScheme();
@@ -41,10 +43,10 @@ export default function BackupRestoreScreen() {
   const handleExport = async () => {
     try {
       setProcessing(true);
-      await exportLocalBackup();
-      Alert.alert("Backup Exported", "Your inventory archive has been generated and ready to save.");
-    } catch (err: any) {
-      Alert.alert("Export Error", err.message || "Failed to generate backup.");
+      await exportLocalBackup(t);
+      alert(t("backupExported"), t("backupExportedMessage"));
+    } catch (err) {
+      alert(t("exportError"), errorMessage(t, err, "backupGenerationFailed"));
     } finally {
       setProcessing(false);
     }
@@ -52,7 +54,7 @@ export default function BackupRestoreScreen() {
 
   const handleRestore = async () => {
     if (!jsonInput.trim()) {
-      Alert.alert("Input Required", "Please paste your Where Is It? backup JSON contents to restore.");
+      alert(t("backupInputNeeded"), t("backupInputNeededMessage"));
       return;
     }
 
@@ -60,28 +62,32 @@ export default function BackupRestoreScreen() {
     try {
       parsed = JSON.parse(jsonInput.trim());
     } catch {
-      Alert.alert("Invalid Format", "The provided text is not valid JSON.");
+      alert(t("invalidFormat"), t("invalidJson"));
       return;
     }
 
-    const validation = validateBackup(parsed);
+    const validation = validateBackup(parsed, t);
     if (!validation.isValid) {
-      Alert.alert("Validation Failed", validation.error || "The backup archive could not be verified.");
+      alert(t("validationFailed"), validation.error || t("backupInvalid"));
       return;
     }
 
     const modeText =
       restoreMode === "replace"
-        ? "This will replace your Personal items, locations, and photos."
-        : "This will merge backup records into your Personal inventory.";
+        ? t("replaceBackupMessage")
+        : t("mergeBackupMessage");
 
-    Alert.alert(
-      "Confirm Inventory Restore",
-      `Verified archive contains ${validation.itemCount} items, ${validation.locationCount} locations, and ${validation.photoCount} photos.\n\n${modeText}`,
+    alert(
+      t("confirmRestore"),
+      t("verifiedBackup", {
+        items: count("items", validation.itemCount),
+        locations: count("locations", validation.locationCount),
+        photos: count("photos", validation.photoCount),
+      }) + "\n\n" + modeText,
       [
-        { text: "Cancel", style: "cancel" },
+        { text: t("cancel"), style: "cancel" },
         {
-          text: "Proceed with Restore",
+          text: t("proceedRestore"),
           style: "destructive",
           onPress: async () => {
             try {
@@ -90,13 +96,16 @@ export default function BackupRestoreScreen() {
                 parsed as WhereIsItBackupPayload,
                 restoreMode,
               );
-              Alert.alert(
-                "Restore Complete",
-                `Successfully restored ${result.restoredItems} items and ${result.restoredLocations} locations!`,
-                [{ text: "OK", onPress: () => router.replace("/(tabs)") }],
+              alert(
+                t("restoreComplete"),
+                t("restoreSummary", {
+                  items: count("items", result.restoredItems),
+                  locations: count("locations", result.restoredLocations),
+                }),
+                [{ text: t("ok"), onPress: () => router.replace("/(tabs)") }],
               );
-            } catch (err: any) {
-              Alert.alert("Restore Error", err.message || "Failed to restore inventory.");
+            } catch (err) {
+              alert(t("restoreError"), errorMessage(t, err, "restoreFailed"));
             } finally {
               setProcessing(false);
             }
@@ -108,7 +117,7 @@ export default function BackupRestoreScreen() {
 
   return (
     <View style={[styles.container, { backgroundColor: theme.background }]}>
-      <ScreenHeader screenName="Backup & Restore" backButton />
+      <ScreenHeader screenName={t("backupRestore")} backButton />
 
       <KeyboardAvoidingView
         behavior={Platform.OS === "ios" ? "padding" : undefined}
@@ -126,9 +135,9 @@ export default function BackupRestoreScreen() {
             <View style={[styles.iconCircle, { backgroundColor: theme.brandPrimaryMuted }]}>
               <Icon name="download-outline" size={24} color={theme.brandPrimary} />
             </View>
-            <Text style={[styles.cardTitle, { color: theme.textPrimary }]}>Export Personal Backup</Text>
+            <Text style={[styles.cardTitle, { color: theme.textPrimary }]}>{t("exportPersonalBackup")}</Text>
             <Text style={[styles.cardSubtitle, { color: theme.textSecondary }]}>
-              Generates a portable Where Is It? JSON file containing your Personal inventory, locations, tags, and embedded photographs. Keep it in Google Drive, email it, or save to your device.
+              {t("exportPersonalBackupHint")}
             </Text>
 
             <TouchableOpacity
@@ -144,7 +153,7 @@ export default function BackupRestoreScreen() {
               ) : (
                 <>
                   <Icon name="share-outline" size={18} color="#FFFFFF" />
-                  <Text style={styles.actionBtnText}>Export & Share Backup</Text>
+                  <Text style={styles.actionBtnText}>{t("exportShareBackup")}</Text>
                 </>
               )}
             </TouchableOpacity>
@@ -155,13 +164,13 @@ export default function BackupRestoreScreen() {
             <View style={[styles.iconCircle, { backgroundColor: theme.brandPrimaryMuted }]}>
               <Icon name="refresh-outline" size={24} color={theme.brandPrimary} />
             </View>
-            <Text style={[styles.cardTitle, { color: theme.textPrimary }]}>Restore from Archive</Text>
+            <Text style={[styles.cardTitle, { color: theme.textPrimary }]}>{t("restoreArchive")}</Text>
             <Text style={[styles.cardSubtitle, { color: theme.textSecondary }]}>
-              Paste the contents of your exported Where Is It? backup JSON file below. The app will verify data integrity and schema before restoring.
+              {t("restoreArchiveHint")}
             </Text>
 
             {/* Mode selection: Replace vs Merge */}
-            <Text style={[styles.modeLabel, { color: theme.textPrimary }]}>Restore Strategy:</Text>
+            <Text style={[styles.modeLabel, { color: theme.textPrimary }]}>{t("restoreStrategy")}</Text>
             <View style={styles.modeRow}>
               <TouchableOpacity
                 onPress={() => {
@@ -181,7 +190,7 @@ export default function BackupRestoreScreen() {
                     restoreMode === "replace" && styles.modeButtonTextActive,
                   ]}
                 >
-                  Replace Current Data
+                  {t("replaceData")}
                 </Text>
               </TouchableOpacity>
 
@@ -203,16 +212,17 @@ export default function BackupRestoreScreen() {
                     restoreMode === "merge" && styles.modeButtonTextActive,
                   ]}
                 >
-                  Merge into Inventory
+                  {t("mergeData")}
                 </Text>
               </TouchableOpacity>
             </View>
 
             <TextInput
+              accessibilityLabel={t("pasteBackup")}
               value={jsonInput}
               onChangeText={setJsonInput}
               multiline
-              placeholder="Paste JSON backup payload here…"
+              placeholder={t("pasteBackup")}
               placeholderTextColor={theme.textMuted}
               style={[
                 styles.jsonInput,
@@ -241,7 +251,7 @@ export default function BackupRestoreScreen() {
               ) : (
                 <>
                   <Icon name="cloud-download-outline" size={18} color="#FFFFFF" />
-                  <Text style={styles.restoreBtnText}>Verify & Restore Inventory</Text>
+                  <Text style={styles.restoreBtnText}>{t("verifyRestore")}</Text>
                 </>
               )}
             </TouchableOpacity>

@@ -1,9 +1,10 @@
+import { errorMessage } from "@/lib/i18n";
+import { useI18n } from "@/lib/i18n/provider";
 // app/add-item.tsx
 import { isLocalBeta } from "@/lib/localBeta";
 import React, { useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
-  Alert,
   Image,
   KeyboardAvoidingView,
   Platform,
@@ -24,7 +25,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import ScreenHeader from "@/components/ScreenHeader";
 import { createItem, generateDuplicateName, getItemById } from "@/lib/itemsRepo";
 import { listLocationsWithMeta, type LocationWithMeta } from "@/lib/locationsRepo";
-import { ITEM_CATEGORIES } from "@/lib/categories";
+import { categoryLabel, ITEM_CATEGORIES } from "@/lib/categories";
 import { savePhotoLocally } from "@/lib/photoService";
 import { recognizeItemWithGemini } from "@/lib/geminiService";
 import { useEntitlements } from "@/lib/entitlements";
@@ -34,6 +35,7 @@ import { Colors } from "@/constants/theme";
 import { haptics } from "@/lib/haptics";
 
 export default function AddItemScreen() {
+  const { t, locale, alert } = useI18n();
   const router = useRouter();
   const { locationId: preselectedLocationId, duplicateFromId } = useLocalSearchParams<{
     locationId?: string;
@@ -65,7 +67,7 @@ export default function AddItemScreen() {
 
   // AI State
   const [aiLoading, setAiLoading] = useState(false);
-  const [aiNote, setAiNote] = useState<string | null>(null);
+  const [aiSuggestionReady, setAiSuggestionReady] = useState(false);
 
   // Saving state
   const [saving, setSaving] = useState(false);
@@ -86,7 +88,7 @@ export default function AddItemScreen() {
         try {
           const source = await getItemById(duplicateFromId);
           if (source && (!isLocalBeta || source.scope === "personal")) {
-            setName(generateDuplicateName(source.name));
+            setName(generateDuplicateName(source.name, locale));
             setDescription(source.description || "");
             setPlaceDetail(source.location || "");
             setCategory(source.category || "Miscellaneous");
@@ -118,7 +120,7 @@ export default function AddItemScreen() {
     try {
       const perm = await ImagePicker.requestCameraPermissionsAsync();
       if (!perm.granted) {
-        Alert.alert("Permission Needed", "Camera access is needed to photograph your items.");
+        alert(t("cameraPermissionTitle"), t("cameraPhotoPermission"));
         return;
       }
 
@@ -178,19 +180,19 @@ export default function AddItemScreen() {
   // Gemini AI item recognition
   const handleRecognizeWithAi = async () => {
     if (!isPro) {
-      Alert.alert(
-        "Where Is It? Pro Feature",
-        "AI item recognition powered by Google Gemini is available with Where Is It? Pro ($3.99/mo). Upgrade to automatically identify objects, descriptions, and tags.",
+      alert(
+        t("proFeature"),
+        t("aiProMessage"),
         [
-          { text: "View Plans", onPress: () => router.push("/paywall") },
-          { text: "Cancel", style: "cancel" },
+          { text: t("viewPlans"), onPress: () => router.push("/paywall") },
+          { text: t("cancel"), style: "cancel" },
         ],
       );
       return;
     }
 
     if (attachedPhotos.length === 0) {
-      Alert.alert("Photograph Needed", "Please photograph or select an image of your item first so Gemini AI can inspect it.");
+      alert(t("photoNeeded"), t("photoNeededMessage"));
       return;
     }
 
@@ -198,7 +200,7 @@ export default function AddItemScreen() {
 
     try {
       setAiLoading(true);
-      setAiNote(null);
+      setAiSuggestionReady(false);
 
       const suggestion = await recognizeItemWithGemini(photoToAnalyze);
 
@@ -221,9 +223,9 @@ export default function AddItemScreen() {
         setTags((prev) => Array.from(new Set([...prev, ...suggestion.suggestedTags])));
       }
 
-      setAiNote("Gemini AI pre-filled suggestions based on your photo. Please review and choose a location.");
-    } catch (err: any) {
-      Alert.alert("AI Notice", err.message || "Could not analyze image with Gemini. You can still enter details manually.");
+      setAiSuggestionReady(true);
+    } catch (err) {
+      alert(t("aiNotice"), errorMessage(t, err, "aiRecognitionFailed"));
     } finally {
       setAiLoading(false);
     }
@@ -232,7 +234,7 @@ export default function AddItemScreen() {
   // Save Item
   const onSave = async () => {
     if (!name.trim()) {
-      Alert.alert("Name Required", "Please provide a name for this item.");
+      alert(t("itemNameRequired"), t("itemNameRequiredMessage"));
       return;
     }
 
@@ -260,9 +262,9 @@ export default function AddItemScreen() {
       }
 
       router.back();
-    } catch (err: any) {
+    } catch (err) {
       console.error("Save failed:", err);
-      Alert.alert("Save Error", err.message || "Could not save item.");
+      alert(t("saveError"), errorMessage(t, err, "saveItemFailed"));
     } finally {
       setSaving(false);
     }
@@ -270,7 +272,7 @@ export default function AddItemScreen() {
 
   return (
     <View style={[styles.container, { backgroundColor: theme.background }]}>
-      <ScreenHeader screenName={duplicateFromId ? "Duplicate Item" : "Add Item"} backButton />
+      <ScreenHeader screenName={duplicateFromId ? t("duplicateItem") : t("addItem")} backButton />
 
       <KeyboardAvoidingView
         behavior={Platform.OS === "ios" ? "padding" : undefined}
@@ -284,7 +286,7 @@ export default function AddItemScreen() {
           keyboardShouldPersistTaps="handled"
         >
           {/* Photo Gallery & Camera Row */}
-          <Text style={[styles.label, { color: theme.textSecondary }]}>Photographs</Text>
+          <Text style={[styles.label, { color: theme.textSecondary }]}>{t("photos")}</Text>
           <ScrollView
             horizontal
             showsHorizontalScrollIndicator={false}
@@ -296,7 +298,7 @@ export default function AddItemScreen() {
               style={[styles.photoActionButton, { backgroundColor: theme.card, borderColor: theme.border }]}
             >
               <Icon name="camera" size={24} color={theme.brandPrimary} />
-              <Text style={[styles.photoActionText, { color: theme.brandPrimary }]}>Take Photo</Text>
+              <Text style={[styles.photoActionText, { color: theme.brandPrimary }]}>{t("takePhoto")}</Text>
             </TouchableOpacity>
 
             {/* Gallery Pick Button */}
@@ -305,7 +307,7 @@ export default function AddItemScreen() {
               style={[styles.photoActionButton, { backgroundColor: theme.card, borderColor: theme.border }]}
             >
               <Icon name="images-outline" size={24} color={theme.textMuted} />
-              <Text style={[styles.photoActionText, { color: theme.textSecondary }]}>Gallery</Text>
+              <Text style={[styles.photoActionText, { color: theme.textSecondary }]}>{t("gallery")}</Text>
             </TouchableOpacity>
 
             {/* Attached Thumbnails */}
@@ -314,12 +316,14 @@ export default function AddItemScreen() {
                 <Image source={{ uri }} style={styles.thumbImage} />
                 {idx === coverPhotoIndex && (
                   <View style={styles.coverBadge}>
-                    <Text style={styles.coverBadgeText}>Cover</Text>
+                    <Text style={styles.coverBadgeText}>{t("cover")}</Text>
                   </View>
                 )}
                 <Pressable
                   onPress={() => handleRemovePhoto(idx)}
                   hitSlop={8}
+                  accessibilityRole="button"
+                  accessibilityLabel={t("removePhoto")}
                   style={styles.removePhotoButton}
                 >
                   <Icon name="close-circle" size={20} color={theme.danger} />
@@ -335,11 +339,11 @@ export default function AddItemScreen() {
                   <Icon name="sparkles" size={18} color={theme.brandPrimary} />
                 </View>
                 <View style={{ flex: 1 }}>
-                  <Text style={[styles.aiTitle, { color: theme.textPrimary }]}>Google Gemini AI Recognition</Text>
+                  <Text style={[styles.aiTitle, { color: theme.textPrimary }]}>{t("aiRecognition")}</Text>
                   <Text style={[styles.aiSubtitle, { color: theme.textSecondary }]}>
                     {isPro
-                      ? `Pro • ${aiQuotaRemaining} requests remaining this month`
-                      : "Pro feature • Auto-identify name, category & tags from photo"}
+                      ? t("aiRequestsMonth", { count: aiQuotaRemaining })
+                      : t("aiRecognitionSummary")}
                   </Text>
                 </View>
               </View>
@@ -358,23 +362,24 @@ export default function AddItemScreen() {
                 ) : (
                   <>
                     <Icon name="scan-outline" size={16} color="#FFFFFF" />
-                    <Text style={styles.aiButtonText}>Recognize with AI</Text>
+                    <Text style={styles.aiButtonText}>{t("recognizeAi")}</Text>
                   </>
                 )}
               </TouchableOpacity>
 
-              {aiNote && <Text style={[styles.aiNoteText, { color: theme.brandPrimary }]}>{aiNote}</Text>}
+              {aiSuggestionReady && <Text style={[styles.aiNoteText, { color: theme.brandPrimary }]}>{t("aiSuggestionReady")}</Text>}
             </View>
 
           )}
 
           {/* Item Name (Required) */}
-          <Text style={[styles.label, { color: theme.textSecondary }]}>Item Name *</Text>
+          <Text style={[styles.label, { color: theme.textSecondary }]}>{t("itemName")}</Text>
           <TextInput
             ref={nameInputRef}
+            accessibilityLabel={t("itemName")}
             value={name}
             onChangeText={setName}
-            placeholder="e.g. Winter Jacket, Passport, HDMI Cable"
+            placeholder={t("itemNameExample")}
             placeholderTextColor={theme.textMuted}
             style={[
               styles.input,
@@ -387,7 +392,7 @@ export default function AddItemScreen() {
           />
 
           {/* Hierarchical Storage Location Picker */}
-          <Text style={[styles.label, { color: theme.textSecondary }]}>Storage Location *</Text>
+          <Text style={[styles.label, { color: theme.textSecondary }]}>{t("storageLocationRequired")}</Text>
           <ScrollView
             horizontal
             showsHorizontalScrollIndicator={false}
@@ -422,11 +427,12 @@ export default function AddItemScreen() {
           </ScrollView>
 
           {/* Place Detail */}
-          <Text style={[styles.label, { color: theme.textSecondary }]}>Specific Spot (optional)</Text>
+          <Text style={[styles.label, { color: theme.textSecondary }]}>{t("specificSpot")}</Text>
           <TextInput
+            accessibilityLabel={t("specificSpot")}
             value={placeDetail}
             onChangeText={setPlaceDetail}
-            placeholder="e.g. Shelf 2, blue storage tote, bottom drawer"
+            placeholder={t("spotExample")}
             placeholderTextColor={theme.textMuted}
             style={[
               styles.input,
@@ -439,7 +445,7 @@ export default function AddItemScreen() {
           />
 
           {/* Category Chips */}
-          <Text style={[styles.label, { color: theme.textSecondary }]}>Category</Text>
+          <Text style={[styles.label, { color: theme.textSecondary }]}>{t("category")}</Text>
           <ScrollView
             horizontal
             showsHorizontalScrollIndicator={false}
@@ -467,20 +473,21 @@ export default function AddItemScreen() {
                     category === cat.label && styles.choiceChipTextActive,
                   ]}
                 >
-                  {cat.label}
+                  {categoryLabel(t, cat.label)}
                 </Text>
               </Pressable>
             ))}
           </ScrollView>
 
           {/* Tags */}
-          <Text style={[styles.label, { color: theme.textSecondary }]}>Tags</Text>
+          <Text style={[styles.label, { color: theme.textSecondary }]}>{t("tags")}</Text>
           <View style={styles.tagInputRow}>
             <TextInput
+              accessibilityLabel={t("tags")}
               value={tagInput}
               onChangeText={setTagInput}
               onSubmitEditing={handleAddTag}
-              placeholder="Add tag (e.g. cables, fragile) and tap Add"
+              placeholder={t("tagExample")}
               placeholderTextColor={theme.textMuted}
               style={[
                 styles.input,
@@ -497,7 +504,7 @@ export default function AddItemScreen() {
               onPress={handleAddTag}
               style={[styles.addTagButton, { backgroundColor: theme.brandPrimaryMuted }]}
             >
-              <Text style={[styles.addTagButtonText, { color: theme.brandPrimary }]}>Add</Text>
+              <Text style={[styles.addTagButtonText, { color: theme.brandPrimary }]}>{t("add")}</Text>
             </TouchableOpacity>
           </View>
 
@@ -506,7 +513,7 @@ export default function AddItemScreen() {
               {tags.map((tag) => (
                 <View key={tag} style={[styles.tagBadge, { backgroundColor: theme.surface, borderColor: theme.border }]}>
                   <Text style={[styles.tagBadgeText, { color: theme.textPrimary }]}>#{tag}</Text>
-                  <Pressable onPress={() => handleRemoveTag(tag)} hitSlop={6}>
+                  <Pressable onPress={() => handleRemoveTag(tag)} accessibilityRole="button" accessibilityLabel={t("removeTag", { tag })} hitSlop={6}>
                     <Icon name="close" size={14} color={theme.textMuted} />
                   </Pressable>
                 </View>
@@ -515,13 +522,14 @@ export default function AddItemScreen() {
           )}
 
           {/* Description */}
-          <Text style={[styles.label, { color: theme.textSecondary }]}>Notes & Description (optional)</Text>
+          <Text style={[styles.label, { color: theme.textSecondary }]}>{t("notesOptional")}</Text>
           <TextInput
+            accessibilityLabel={t("notesOptional")}
             value={description}
             onChangeText={setDescription}
             multiline
             numberOfLines={3}
-            placeholder="Details, serial numbers, quantity, or warranty info"
+            placeholder={t("detailsExample")}
             placeholderTextColor={theme.textMuted}
             style={[
               styles.input,
@@ -539,10 +547,11 @@ export default function AddItemScreen() {
           <View style={[styles.switchRow, { backgroundColor: theme.card, borderColor: theme.border }]}>
             <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
               <Icon name="star" size={20} color={isFavorite ? theme.accentAmber : theme.textMuted} />
-              <Text style={[styles.switchLabel, { color: theme.textPrimary }]}>Mark as Favorite</Text>
+              <Text style={[styles.switchLabel, { color: theme.textPrimary }]}>{t("markFavorite")}</Text>
             </View>
             <Switch
               value={isFavorite}
+              accessibilityLabel={t("markFavorite")}
               onValueChange={setIsFavorite}
               trackColor={{ false: theme.border, true: theme.brandPrimary }}
             />
@@ -574,7 +583,7 @@ export default function AddItemScreen() {
             ) : (
               <>
                 <Icon name="checkmark-circle" size={20} color="#FFFFFF" />
-                <Text style={styles.saveButtonText}>Save Item</Text>
+                <Text style={styles.saveButtonText}>{t("saveItem")}</Text>
               </>
             )}
           </TouchableOpacity>

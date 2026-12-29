@@ -1,8 +1,9 @@
+import { useI18n } from "@/lib/i18n/provider";
 // components/ItemCard.tsx
 import React from "react";
 import { View, Text, Pressable, Image, StyleSheet } from "react-native";
 import { Ionicons as Icon } from "@expo/vector-icons";
-import { ITEM_CATEGORIES } from "@/lib/categories";
+import { categoryLabel, ITEM_CATEGORIES } from "@/lib/categories";
 import { useColorScheme } from "@/hooks/use-color-scheme";
 import { Colors, getCategoryStyle } from "@/constants/theme";
 import { haptics } from "@/lib/haptics";
@@ -29,15 +30,6 @@ export type ItemCardProps = {
   onLongPress?: (id: string) => void;
 };
 
-function formatDate(iso: string) {
-  const date = new Date(iso);
-  if (isNaN(date.getTime())) return "";
-  return date.toLocaleDateString(undefined, {
-    day: "numeric",
-    month: "short",
-  });
-}
-
 export default function ItemCard({
   id,
   title,
@@ -59,6 +51,7 @@ export default function ItemCard({
   onToggleFavorite,
   onLongPress,
 }: ItemCardProps) {
+  const { t, formatDate, formatNumber, count } = useI18n();
   const colorScheme = useColorScheme();
   const isDark = colorScheme === "dark";
   const theme = isDark ? Colors.dark : Colors.light;
@@ -114,6 +107,9 @@ export default function ItemCard({
             haptics.selection();
             onSelect?.(id);
           }}
+          accessibilityRole="checkbox"
+          accessibilityLabel={t("selectItem")}
+          accessibilityState={{ checked: isSelected }}
           hitSlop={8}
           style={styles.selectCheckboxContainer}
         >
@@ -152,9 +148,9 @@ export default function ItemCard({
 
         {/* Multi-photo badge */}
         {photoCount > 1 && (
-          <View style={styles.photoCountBadge}>
+          <View style={styles.photoCountBadge} accessible accessibilityLabel={count("photos", photoCount)}>
             <Icon name="camera" size={10} color="#FFFFFF" style={{ marginRight: 2 }} />
-            <Text style={styles.photoCountText}>{photoCount}</Text>
+            <Text style={styles.photoCountText}>{formatNumber(photoCount)}</Text>
           </View>
         )}
       </View>
@@ -176,7 +172,7 @@ export default function ItemCard({
               }}
               hitSlop={12}
               style={styles.favoriteButton}
-              accessibilityLabel={isFavorite ? "Unfavorite item" : "Favorite item"}
+              accessibilityLabel={isFavorite ? t("unfavorite") : t("favorite")}
             >
               <Icon
                 name={isFavorite ? "star" : "star-outline"}
@@ -224,7 +220,7 @@ export default function ItemCard({
             ]}
           >
             <Text style={[styles.categoryBadgeText, { color: catStyle.color }]}>
-              {category}
+              {categoryLabel(t, category)}
             </Text>
           </View>
 
@@ -243,7 +239,7 @@ export default function ItemCard({
           ))}
 
           <Text style={[styles.dateText, { color: theme.textMuted }]}>
-            {formatDate(datetime)}
+            {formatDate(datetime, { day: "numeric", month: "short" })}
           </Text>
         </View>
       </View>
@@ -263,7 +259,7 @@ export default function ItemCard({
                 styles.actionButton,
                 { backgroundColor: isDark ? "#282C2E" : "#F8FAF9" },
               ]}
-              accessibilityLabel="Duplicate item"
+              accessibilityLabel={t("duplicateItem")}
             >
               <Icon name="copy-outline" size={16} color={theme.brandPrimary} />
             </Pressable>
@@ -281,7 +277,7 @@ export default function ItemCard({
                 styles.actionButton,
                 { backgroundColor: isDark ? "#282C2E" : "#F8FAF9" },
               ]}
-              accessibilityLabel="Delete item"
+              accessibilityLabel={t("delete")}
             >
               <Icon name="trash-outline" size={16} color={theme.textMuted} />
             </Pressable>

@@ -1,3 +1,5 @@
+import { categoryLabel } from "@/lib/categories";
+import { useI18n } from "@/lib/i18n/provider";
 // components/CategoryCard.tsx
 import React from "react";
 import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
@@ -19,6 +21,7 @@ export default function CategoryCard({
   selected,
   onPress,
 }: Props) {
+  const { t } = useI18n();
   const colorScheme = useColorScheme();
   const isDark = colorScheme === "dark";
   const theme = isDark ? Colors.dark : Colors.light;
@@ -70,9 +73,9 @@ export default function CategoryCard({
             fontWeight: selected ? "700" : "500",
           },
         ]}
-        numberOfLines={1}
+        numberOfLines={2}
       >
-        {label}
+        {categoryLabel(t, label)}
       </Text>
     </TouchableOpacity>
   );

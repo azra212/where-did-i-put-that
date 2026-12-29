@@ -1,10 +1,12 @@
+import { locationColorLabel, locationIconLabel } from "@/lib/i18n/locationOptions";
+import { errorMessage } from "@/lib/i18n";
+import { useI18n } from "@/lib/i18n/provider";
 // app/location/[id].tsx
 import QRCode from "react-native-qrcode-svg";
 import { isLocalBeta } from "@/lib/localBeta";
 import React, { useCallback, useState } from "react";
 import {
   ActivityIndicator,
-  Alert,
   FlatList,
   Modal,
   Pressable,
@@ -66,6 +68,7 @@ const LOCATION_COLORS = [
 ];
 
 export default function LocationDetailScreen() {
+  const { t, count, locale, alert } = useI18n();
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
   const insets = useSafeAreaInsets();
@@ -132,12 +135,12 @@ export default function LocationDetailScreen() {
   const handlePrintLabel = async () => {
     if (!location) return;
     if (!isPro) {
-      Alert.alert(
-        "Where Is It? Pro Feature",
-        "Printing QR storage box labels is a Where Is It? Pro feature. Upgrade to print and scan QR labels.",
+      alert(
+        t("proFeature"),
+        t("printProMessage"),
         [
-          { text: "View Plans", onPress: () => router.push("/paywall") },
-          { text: "Cancel", style: "cancel" },
+          { text: t("viewPlans"), onPress: () => router.push("/paywall") },
+          { text: t("cancel"), style: "cancel" },
         ],
       );
       return;
@@ -150,9 +153,10 @@ export default function LocationDetailScreen() {
         locationName: location.name,
         breadcrumb,
         qrPayload,
+        locale,
       });
-    } catch (err: any) {
-      Alert.alert("Print Notice", err.message || "Failed to print storage label.");
+    } catch (err) {
+      alert(t("printNotice"), errorMessage(t, err, "printFailed"));
     } finally {
       setPrinting(false);
     }
@@ -161,12 +165,12 @@ export default function LocationDetailScreen() {
   const handleShareLabelPdf = async () => {
     if (!location) return;
     if (!isPro) {
-      Alert.alert(
-        "Where Is It? Pro Feature",
-        "Generating PDF storage box labels is a Where Is It? Pro feature. Upgrade to export and print labels.",
+      alert(
+        t("proFeature"),
+        t("pdfProMessage"),
         [
-          { text: "View Plans", onPress: () => router.push("/paywall") },
-          { text: "Cancel", style: "cancel" },
+          { text: t("viewPlans"), onPress: () => router.push("/paywall") },
+          { text: t("cancel"), style: "cancel" },
         ],
       );
       return;
@@ -179,9 +183,10 @@ export default function LocationDetailScreen() {
         locationName: location.name,
         breadcrumb,
         qrPayload,
+        locale,
       });
-    } catch (err: any) {
-      Alert.alert("PDF Notice", err.message || "Failed to share storage label PDF.");
+    } catch (err) {
+      alert(t("pdfNotice"), errorMessage(t, err, "pdfFailed"));
     } finally {
       setPrinting(false);
     }
@@ -209,20 +214,20 @@ export default function LocationDetailScreen() {
       });
       setEditModalVisible(false);
       await loadData();
-    } catch (err: any) {
-      Alert.alert("Error", err.message || "Failed to update location.");
+    } catch (err) {
+      alert(t("error"), errorMessage(t, err, "updateLocationFailed"));
     }
   };
 
   const confirmDelete = () => {
     if (!location) return;
-    Alert.alert(
-      "Delete Location?",
-      `Are you sure you want to delete "${location.name}"? Contained items will not be deleted; they will be moved to the parent location or unassigned.`,
+    alert(
+      t("deleteLocationQuestion"),
+      t("deleteLocationPrompt", { name: location.name }),
       [
-        { text: "Cancel", style: "cancel" },
+        { text: t("cancel"), style: "cancel" },
         {
-          text: "Delete",
+          text: t("delete"),
           style: "destructive",
           onPress: async () => {
             await deleteLocation(location.id, true);
@@ -237,20 +242,20 @@ export default function LocationDetailScreen() {
     const target = items.find((i) => i.id === itemId);
     if (!target) return;
 
-    Alert.alert(
-      "Duplicate Item?",
-      `Create a copy of "${target.name}" in this location to edit its details?`,
+    alert(
+      t("duplicateItemQuestion"),
+      t("duplicateHerePrompt", { name: target.name }),
       [
-        { text: "Cancel", style: "cancel" },
+        { text: t("cancel"), style: "cancel" },
         {
-          text: "Duplicate & Edit",
+          text: t("duplicateAndEdit"),
           onPress: async () => {
             try {
-              const cloned = await duplicateItem(itemId);
+              const cloned = await duplicateItem(itemId, locale);
               await loadData();
               router.push(`/edit-item/${cloned.id}`);
-            } catch (err: any) {
-              Alert.alert("Duplication Error", err.message || "Failed to duplicate item.");
+            } catch (err) {
+              alert(t("duplicationError"), errorMessage(t, err, "duplicateFailed"));
             }
           },
         },
@@ -262,20 +267,20 @@ export default function LocationDetailScreen() {
     const target = items.find((i) => i.id === itemId);
     if (!target) return;
 
-    Alert.alert(
-      "Delete Item?",
-      `Are you sure you want to delete "${target.name}"?`,
+    alert(
+      t("deleteItemQuestion"),
+      t("deleteItemPrompt", { name: target.name }),
       [
-        { text: "Cancel", style: "cancel" },
+        { text: t("cancel"), style: "cancel" },
         {
-          text: "Delete",
+          text: t("delete"),
           style: "destructive",
           onPress: async () => {
             try {
               await deleteItem(itemId);
               await loadData();
-            } catch (err: any) {
-              Alert.alert("Delete Error", err.message || "Failed to delete item.");
+            } catch (err) {
+              alert(t("deleteError"), errorMessage(t, err, "deleteFailed"));
             }
           },
         },
@@ -286,12 +291,12 @@ export default function LocationDetailScreen() {
   if (loading && !location) {
     return (
       <View style={[styles.container, { backgroundColor: theme.background }]}>
-        <ScreenHeader screenName="Loading Location…" backButton />
+        <ScreenHeader screenName={t("loadingLocation")} backButton />
         <View style={{ padding: 16 }}>
           <View style={[styles.infoCard, { backgroundColor: theme.card, borderColor: theme.border }]}>
             <View style={{ height: 60, backgroundColor: theme.surface, borderRadius: 12 }} />
           </View>
-          <Text style={[styles.sectionHeader, { color: theme.textSecondary }]}>STORED ITEMS</Text>
+          <Text style={[styles.sectionHeader, { color: theme.textSecondary }]}>{t("storedItems")}</Text>
           <ItemCardSkeletonList count={3} />
         </View>
       </View>
@@ -301,9 +306,9 @@ export default function LocationDetailScreen() {
   if (!location) {
     return (
       <View style={[styles.center, { backgroundColor: theme.background }]}>
-        <Text style={[styles.notFoundText, { color: theme.textPrimary }]}>Location not found</Text>
+        <Text style={[styles.notFoundText, { color: theme.textPrimary }]}>{t("locationNotFound")}</Text>
         <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
-          <Text style={styles.backBtnText}>Go Back</Text>
+          <Text style={styles.backBtnText}>{t("back")}</Text>
         </TouchableOpacity>
       </View>
     );
@@ -356,7 +361,7 @@ export default function LocationDetailScreen() {
               style={[styles.qrButton, { backgroundColor: theme.brandPrimary }]}
             >
               <Icon name="qr-code-outline" size={18} color="#FFFFFF" />
-              <Text style={styles.qrButtonText}>QR Storage Label</Text>
+              <Text style={styles.qrButtonText}>{t("qrLabel")}</Text>
             </TouchableOpacity>
 
             <TouchableOpacity
@@ -364,6 +369,8 @@ export default function LocationDetailScreen() {
                 haptics.selection();
                 openEditModal();
               }}
+              accessibilityRole="button"
+              accessibilityLabel={t("editLocation")}
               style={[styles.editButton, { backgroundColor: theme.surface }]}
             >
               <Icon name="pencil-outline" size={18} color={theme.brandPrimary} />
@@ -374,6 +381,8 @@ export default function LocationDetailScreen() {
                 haptics.warningNotification();
                 confirmDelete();
               }}
+              accessibilityRole="button"
+              accessibilityLabel={t("deleteLocation")}
               style={[styles.deleteButton, { backgroundColor: isDark ? "#381515" : "#FEE2E2" }]}
             >
               <Icon name="trash-outline" size={18} color={theme.danger} />
@@ -385,7 +394,7 @@ export default function LocationDetailScreen() {
         {subLocations.length > 0 && (
           <View style={{ marginBottom: 16 }}>
             <Text style={[styles.sectionHeader, { color: theme.textSecondary }]}>
-              SUB-LOCATIONS ({subLocations.length})
+              {t("subLocationsCount", { count: subLocations.length })}
             </Text>
             {subLocations.map((sub) => (
               <Pressable
@@ -407,7 +416,7 @@ export default function LocationDetailScreen() {
                 <Text style={[styles.subTitle, { color: theme.textPrimary }]} numberOfLines={1}>
                   {sub.name}
                 </Text>
-                <Text style={[styles.subCount, { color: theme.textMuted }]}>{sub.itemCount} items</Text>
+                <Text style={[styles.subCount, { color: theme.textMuted }]}>{count("items", sub.itemCount)}</Text>
                 <Icon name="chevron-forward" size={16} color={theme.textMuted} />
               </Pressable>
             ))}
@@ -417,7 +426,7 @@ export default function LocationDetailScreen() {
         {/* Contained Items */}
         <View style={styles.itemsHeaderRow}>
           <Text style={[styles.sectionHeader, { color: theme.textSecondary }]}>
-            STORED ITEMS ({items.length})
+            {t("storedItemsCount", { count: items.length })}
           </Text>
           <TouchableOpacity
             onPress={() => {
@@ -430,16 +439,16 @@ export default function LocationDetailScreen() {
             style={styles.addItemShortcut}
           >
             <Icon name="add" size={16} color={theme.brandPrimary} />
-            <Text style={[styles.addItemShortcutText, { color: theme.brandPrimary }]}>Add Item Here</Text>
+            <Text style={[styles.addItemShortcutText, { color: theme.brandPrimary }]}>{t("addHere")}</Text>
           </TouchableOpacity>
         </View>
 
         {items.length === 0 ? (
           <EmptyState
             type="location"
-            title="This location is empty"
-            subtitle="No items have been assigned to this container or room yet."
-            actionLabel="+ Add Item Here"
+            title={t("emptyContainer")}
+            subtitle={t("noAssignedItems")}
+            actionLabel={t("addHereAction")}
             onAction={() => {
               haptics.selection();
               router.push({
@@ -505,8 +514,8 @@ export default function LocationDetailScreen() {
         <View style={styles.modalOverlay}>
           <View style={[styles.modalContent, { backgroundColor: theme.card }]}>
             <View style={styles.modalHeader}>
-              <Text style={[styles.modalTitle, { color: theme.textPrimary }]}>Storage Box Label</Text>
-              <Pressable onPress={() => setQrModalVisible(false)}>
+              <Text style={[styles.modalTitle, { color: theme.textPrimary }]}>{t("storageBoxLabel")}</Text>
+              <Pressable onPress={() => setQrModalVisible(false)} accessibilityRole="button" accessibilityLabel={t("close")}>
                 <Icon name="close" size={24} color={theme.textMuted} />
               </Pressable>
             </View>
@@ -515,11 +524,11 @@ export default function LocationDetailScreen() {
             <View style={[styles.labelPreview, { backgroundColor: "#FFFFFF", borderColor: "#E2E6E4" }]}>
               <View style={styles.labelPreviewHeader}>
                 <Text style={styles.labelBrand}>WHERE IS IT?</Text>
-                <Text style={styles.labelTagline}>Put it away. Find it again.</Text>
+                <Text style={styles.labelTagline}>{t("tagline")}</Text>
               </View>
 
               <View style={styles.labelBody}>
-                <View style={styles.qrPlaceholder}>
+                <View style={styles.qrPlaceholder} accessible accessibilityRole="image" accessibilityLabel={t("qrLabel")}>
                   <QRCode value={formatLocationQrUri(location)} size={70} />
                 </View>
                 <View style={{ flex: 1 }}>
@@ -529,15 +538,15 @@ export default function LocationDetailScreen() {
                       {breadcrumb}
                     </Text>
                   ) : null}
-                  <Text style={styles.labelScanHint}>Scan with Where Is It?</Text>
+                  <Text style={styles.labelScanHint}>{t("scanWithApp")}</Text>
                 </View>
               </View>
             </View>
 
             <Text style={[styles.labelDescription, { color: theme.textSecondary }]}>
               {isLocalBeta
-                ? "Scan this code to find the location in an inventory that already contains it. Printing and PDF export are unavailable in this beta."
-                : "Stick this QR label onto a storage box to find the location in inventories that already contain it."}
+                ? t("qrBetaNote")
+                : t("qrLabelNote")}
             </Text>
 
             {!isLocalBeta && (
@@ -548,7 +557,7 @@ export default function LocationDetailScreen() {
                   style={[styles.printButton, { backgroundColor: theme.brandPrimary }]}
                 >
                   <Icon name="print-outline" size={18} color="#FFFFFF" />
-                  <Text style={styles.printButtonText}>Print Label</Text>
+                  <Text style={styles.printButtonText}>{t("printLabel")}</Text>
                 </TouchableOpacity>
 
                 <TouchableOpacity
@@ -557,7 +566,7 @@ export default function LocationDetailScreen() {
                   style={[styles.sharePdfButton, { borderColor: theme.brandPrimary }]}
                 >
                   <Icon name="share-outline" size={18} color={theme.brandPrimary} />
-                  <Text style={[styles.sharePdfButtonText, { color: theme.brandPrimary }]}>Export / Share PDF</Text>
+                  <Text style={[styles.sharePdfButtonText, { color: theme.brandPrimary }]}>{t("exportPdf")}</Text>
                 </TouchableOpacity>
               </View>
             )}
@@ -574,19 +583,20 @@ export default function LocationDetailScreen() {
         <View style={styles.modalOverlay}>
           <View style={[styles.modalContent, { backgroundColor: theme.card }]}>
             <View style={styles.modalHeader}>
-              <Text style={[styles.modalTitle, { color: theme.textPrimary }]}>Edit Location</Text>
-              <Pressable onPress={() => setEditModalVisible(false)}>
+              <Text style={[styles.modalTitle, { color: theme.textPrimary }]}>{t("editLocation")}</Text>
+              <Pressable onPress={() => setEditModalVisible(false)} accessibilityRole="button" accessibilityLabel={t("close")}>
                 <Icon name="close" size={24} color={theme.textMuted} />
               </Pressable>
             </View>
 
             <ScrollView showsVerticalScrollIndicator={false}>
               {/* Name */}
-              <Text style={[styles.label, { color: theme.textSecondary }]}>Location Name *</Text>
+              <Text style={[styles.label, { color: theme.textSecondary }]}>{t("locationName")}</Text>
               <TextInput
+                accessibilityLabel={t("locationName")}
                 value={editName}
                 onChangeText={setEditName}
-                placeholder="e.g. Attic, Garage Shelf B"
+                placeholder={t("shortLocationExample")}
                 placeholderTextColor={theme.textMuted}
                 style={[
                   styles.input,
@@ -599,11 +609,12 @@ export default function LocationDetailScreen() {
               />
 
               {/* Description */}
-              <Text style={[styles.label, { color: theme.textSecondary }]}>Description (optional)</Text>
+              <Text style={[styles.label, { color: theme.textSecondary }]}>{t("locationDescription")}</Text>
               <TextInput
+                accessibilityLabel={t("locationDescription")}
                 value={editDesc}
                 onChangeText={setEditDesc}
-                placeholder="Notes or placement details"
+                placeholder={t("placementNotes")}
                 placeholderTextColor={theme.textMuted}
                 style={[
                   styles.input,
@@ -616,7 +627,7 @@ export default function LocationDetailScreen() {
               />
 
               {/* Parent Location Picker */}
-              <Text style={styles.label}>Parent Location</Text>
+              <Text style={styles.label}>{t("parentLocation")}</Text>
               <ScrollView
                 horizontal
                 showsHorizontalScrollIndicator={false}
@@ -635,7 +646,7 @@ export default function LocationDetailScreen() {
                       editParentId === null && styles.parentChipTextActive,
                     ]}
                   >
-                    None (Top Level)
+                    {t("topLevel")}
                   </Text>
                 </Pressable>
 
@@ -663,11 +674,14 @@ export default function LocationDetailScreen() {
               </ScrollView>
 
               {/* Icon Selector */}
-              <Text style={styles.label}>Icon</Text>
+              <Text style={styles.label}>{t("icon")}</Text>
               <View style={styles.iconGrid}>
                 {LOCATION_ICONS.map((iconName) => (
                   <Pressable
                     key={iconName}
+                    accessibilityRole="radio"
+                    accessibilityLabel={locationIconLabel(t, iconName)}
+                    accessibilityState={{ checked: editIcon === iconName }}
                     onPress={() => setEditIcon(iconName)}
                     style={[
                       styles.iconOption,
@@ -684,11 +698,14 @@ export default function LocationDetailScreen() {
               </View>
 
               {/* Color Selector */}
-              <Text style={styles.label}>Color</Text>
+              <Text style={styles.label}>{t("color")}</Text>
               <View style={styles.colorRow}>
                 {LOCATION_COLORS.map((col) => (
                   <Pressable
                     key={col}
+                    accessibilityRole="radio"
+                    accessibilityLabel={locationColorLabel(t, col)}
+                    accessibilityState={{ checked: editColor === col }}
                     onPress={() => setEditColor(col)}
                     style={[
                       styles.colorDot,
@@ -707,7 +724,7 @@ export default function LocationDetailScreen() {
                   !editName.trim() && styles.saveButtonDisabled,
                 ]}
               >
-                <Text style={styles.saveButtonText}>Save Changes</Text>
+                <Text style={styles.saveButtonText}>{t("saveChanges")}</Text>
               </TouchableOpacity>
             </ScrollView>
           </View>

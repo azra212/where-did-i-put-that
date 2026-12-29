@@ -1,7 +1,8 @@
+import { errorMessage } from "@/lib/i18n";
+import { useI18n } from "@/lib/i18n/provider";
 // app/(tabs)/index.tsx
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
-  Alert,
   FlatList,
   Pressable,
   ScrollView,
@@ -36,7 +37,7 @@ import {
   toggleFavorite,
   type Item,
 } from "@/lib/itemsRepo";
-import { ITEM_CATEGORIES } from "@/lib/categories";
+import { categoryLabel, ITEM_CATEGORIES } from "@/lib/categories";
 import { useAuth } from "@/lib/authService";
 import { useEntitlements } from "@/lib/entitlements";
 import { syncEngine, type SyncStatus } from "@/lib/syncEngine";
@@ -47,6 +48,7 @@ import { haptics } from "@/lib/haptics";
 const RECENT_SEARCHES_KEY = "@wherezit_recent_searches";
 
 export default function HomeScreen() {
+  const { t, count, locale, alert } = useI18n();
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { profile } = useAuth();
@@ -58,7 +60,7 @@ export default function HomeScreen() {
   // Items State
   const [items, setItems] = useState<Item[]>([]);
   const [loading, setLoading] = useState(true);
-  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [query, setQuery] = useState("");
   const [isSearchFocused, setIsSearchFocused] = useState(false);
   const [recentSearches, setRecentSearches] = useState<string[]>([]);
@@ -114,7 +116,7 @@ export default function HomeScreen() {
   /** Load items from SQLite with active filters */
   const loadItems = useCallback(async () => {
     try {
-      setErrorMsg(null);
+      setLoadFailed(false);
       setLoading(true);
       const data = await listItems({
         scope: activeScope,
@@ -126,7 +128,7 @@ export default function HomeScreen() {
       setItems(data);
     } catch (err) {
       console.error("Failed to load items:", err);
-      setErrorMsg("Could not load items.");
+      setLoadFailed(true);
     } finally {
       setLoading(false);
     }
@@ -149,9 +151,9 @@ export default function HomeScreen() {
   const handleTriggerSync = async () => {
     haptics.selection();
     if (!profile) {
-      Alert.alert("Cloud Sync", "Sign in with an account in Settings to synchronize your inventory.", [
-        { text: "Go to Settings", onPress: () => router.push("/(tabs)/settings") },
-        { text: "Cancel", style: "cancel" },
+      alert(t("cloudSync"), t("syncSignInSettings"), [
+        { text: t("goToSettings"), onPress: () => router.push("/(tabs)/settings") },
+        { text: t("cancel"), style: "cancel" },
       ]);
       return;
     }
@@ -162,8 +164,8 @@ export default function HomeScreen() {
         householdId: profile.householdId,
       });
       await loadItems();
-    } catch (e: any) {
-      Alert.alert("Sync Notice", e.message || "Sync encountered an issue.");
+    } catch (e) {
+      alert(t("syncNotice"), errorMessage(t, e, "syncFailed"));
     }
   };
 
@@ -184,21 +186,21 @@ export default function HomeScreen() {
     const targetItem = items.find((i) => i.id === id);
     if (!targetItem) return;
 
-    Alert.alert(
-      "Duplicate Item?",
-      `Create a copy of "${targetItem.name}" to edit its details?`,
+    alert(
+      t("duplicateItemQuestion"),
+      t("duplicateItemPrompt", { name: targetItem.name }),
       [
-        { text: "Cancel", style: "cancel" },
+        { text: t("cancel"), style: "cancel" },
         {
-          text: "Duplicate & Edit",
+          text: t("duplicateAndEdit"),
           onPress: async () => {
             try {
               haptics.successNotification();
-              const cloned = await duplicateItem(id);
+              const cloned = await duplicateItem(id, locale);
               await loadItems();
               router.push(`/edit-item/${cloned.id}`);
-            } catch (err: any) {
-              Alert.alert("Duplication Error", err.message || "Failed to duplicate item.");
+            } catch (err) {
+              alert(t("duplicationError"), errorMessage(t, err, "duplicateFailed"));
             }
           },
         },
@@ -254,10 +256,10 @@ export default function HomeScreen() {
     const item = items.find((x) => x.id === id);
     if (!item) return;
 
-    Alert.alert("Delete item?", `Are you sure you want to delete "${item.name}"? You can undo for 5 seconds.`, [
-      { text: "Cancel", style: "cancel" },
+    alert(t("deleteItemQuestion"), t("deleteItemUndoPrompt", { name: item.name }), [
+      { text: t("cancel"), style: "cancel" },
       {
-        text: "Delete",
+        text: t("delete"),
         style: "destructive",
         onPress: () => {
           haptics.warningNotification();
@@ -305,13 +307,13 @@ export default function HomeScreen() {
     const ids = Array.from(selectedItemIds);
     if (ids.length === 0) return;
 
-    Alert.alert(
-      "Delete Selected Items?",
-      `Are you sure you want to delete ${ids.length} ${ids.length === 1 ? "item" : "items"}?`,
+    alert(
+      t("deleteSelectedQuestion"),
+      t("deleteSelectedPrompt", { items: count("items", ids.length) }),
       [
-        { text: "Cancel", style: "cancel" },
+        { text: t("cancel"), style: "cancel" },
         {
-          text: "Delete",
+          text: t("delete"),
           style: "destructive",
           onPress: async () => {
             try {
@@ -319,8 +321,8 @@ export default function HomeScreen() {
               await batchDeleteItems(ids);
               handleCancelSelectMode();
               await loadItems();
-            } catch (err: any) {
-              Alert.alert("Error", err.message || "Failed to delete selected items.");
+            } catch (err) {
+              alert(t("error"), errorMessage(t, err, "deleteSelectedFailed"));
             }
           },
         },
@@ -335,8 +337,8 @@ export default function HomeScreen() {
       await batchMoveItems(ids, targetLocationId, activeScope, profile?.householdId);
       handleCancelSelectMode();
       await loadItems();
-    } catch (err: any) {
-      Alert.alert("Move Error", err.message || "Failed to move items.");
+    } catch (err) {
+      alert(t("moveError"), errorMessage(t, err, "moveFailed"));
     }
   };
 
@@ -347,8 +349,8 @@ export default function HomeScreen() {
       await batchUpdateCategory(ids, category);
       handleCancelSelectMode();
       await loadItems();
-    } catch (err: any) {
-      Alert.alert("Category Error", err.message || "Failed to update category.");
+    } catch (err) {
+      alert(t("categoryError"), errorMessage(t, err, "categoryFailed"));
     }
   };
 
@@ -369,7 +371,7 @@ export default function HomeScreen() {
           <View>
             <Text style={[styles.brandTitle, { color: theme.textPrimary }]}>Where Is It?</Text>
             <Text style={[styles.brandTagline, { color: theme.textSecondary }]}>
-              Put it away. Find it again.
+              {t("tagline")}
             </Text>
           </View>
 
@@ -379,7 +381,7 @@ export default function HomeScreen() {
               onPress={handleCancelSelectMode}
               style={[styles.exitSelectBtn, { backgroundColor: theme.surface }]}
             >
-              <Text style={[styles.exitSelectText, { color: theme.textPrimary }]}>Done</Text>
+              <Text style={[styles.exitSelectText, { color: theme.textPrimary }]}>{t("done")}</Text>
             </TouchableOpacity>
           ) : (
             isPro && (
@@ -399,12 +401,12 @@ export default function HomeScreen() {
                 />
                 <Text style={[styles.syncText, { color: theme.brandPrimary }]}>
                   {syncStatus === "syncing"
-                    ? "Syncing…"
+                    ? t("syncing")
                     : syncStatus === "synced"
-                    ? "Synced"
+                    ? t("synced")
                     : syncStatus === "offline"
-                    ? "Offline"
-                    : "Sync"}
+                    ? t("offline")
+                    : t("sync")}
                 </Text>
               </Pressable>
             )
@@ -435,7 +437,7 @@ export default function HomeScreen() {
                   { color: activeScope === "personal" ? "#FFFFFF" : theme.textSecondary },
                 ]}
               >
-                Personal
+                {t("personal")}
               </Text>
             </Pressable>
 
@@ -460,7 +462,7 @@ export default function HomeScreen() {
                   { color: activeScope === "household" ? "#FFFFFF" : theme.textSecondary },
                 ]}
               >
-                Household
+                {t("household")}
               </Text>
             </Pressable>
           </View>
@@ -485,7 +487,8 @@ export default function HomeScreen() {
             onSubmitEditing={() => {
               if (query.trim()) saveRecentSearch(query);
             }}
-            placeholder="Search items, tags, places, locations…"
+            accessibilityLabel={t("itemSearch")}
+            placeholder={t("itemSearch")}
             placeholderTextColor={theme.textMuted}
             style={[styles.searchInput, { color: theme.textPrimary }]}
             returnKeyType="search"
@@ -496,6 +499,8 @@ export default function HomeScreen() {
                 haptics.lightImpact();
                 setQuery("");
               }}
+              accessibilityRole="button"
+              accessibilityLabel={t("clearSearch")}
               hitSlop={10}
               style={styles.clearSearchBtn}
             >
@@ -508,9 +513,9 @@ export default function HomeScreen() {
         {!query && recentSearches.length > 0 && isSearchFocused && (
           <View style={styles.recentSearchesContainer}>
             <View style={styles.recentHeader}>
-              <Text style={[styles.recentTitle, { color: theme.textMuted }]}>Recent Searches</Text>
+              <Text style={[styles.recentTitle, { color: theme.textMuted }]}>{t("recentSearches")}</Text>
               <TouchableOpacity onPress={clearRecentSearches} hitSlop={6}>
-                <Text style={[styles.clearRecentText, { color: theme.brandPrimary }]}>Clear</Text>
+                <Text style={[styles.clearRecentText, { color: theme.brandPrimary }]}>{t("clear")}</Text>
               </TouchableOpacity>
             </View>
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.recentScroll}>
@@ -559,7 +564,7 @@ export default function HomeScreen() {
                 selectedCategory === "All" && !favoritesOnly && styles.filterChipTextActive,
               ]}
             >
-              All Items ({items.length})
+              {t("allItemsCount", { count: items.length })}
             </Text>
           </Pressable>
 
@@ -590,7 +595,7 @@ export default function HomeScreen() {
                 favoritesOnly && { color: theme.accentAmber, fontWeight: "700" },
               ]}
             >
-              Favorites
+              {t("favorites")}
             </Text>
           </Pressable>
 
@@ -620,7 +625,7 @@ export default function HomeScreen() {
                     isSelected && { color: catStyle.color, fontWeight: "700" },
                   ]}
                 >
-                  {cat.label}
+                  {categoryLabel(t, cat.label)}
                 </Text>
               </Pressable>
             );
@@ -644,7 +649,9 @@ export default function HomeScreen() {
           onRefresh={loadItems}
           ListEmptyComponent={
             !loading ? (
-              query ? (
+              loadFailed ? (
+                <EmptyState title={t("loadItemsFailed")} subtitle="" actionLabel={t("retry")} onAction={loadItems} />
+              ) : query ? (
                 <EmptyState
                   type="search"
                   searchQuery={query}
@@ -756,10 +763,10 @@ export default function HomeScreen() {
           style={[styles.undoSnackbar, { bottom: 80 + insets.bottom }]}
         >
           <Text style={styles.undoText} numberOfLines={1}>
-            Deleted “{undoItem.name}” ({undoSeconds}s)
+            {t("undoDeletion", { name: undoItem.name, seconds: undoSeconds })}
           </Text>
           <Pressable onPress={handleUndo} hitSlop={12}>
-            <Text style={styles.undoButtonText}>Undo</Text>
+            <Text style={styles.undoButtonText}>{t("undo")}</Text>
           </Pressable>
         </Animated.View>
       )}

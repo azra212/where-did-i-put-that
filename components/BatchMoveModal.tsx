@@ -1,3 +1,4 @@
+import { useI18n } from "@/lib/i18n/provider";
 // components/BatchMoveModal.tsx
 import React, { useEffect, useState } from "react";
 import {
@@ -28,6 +29,7 @@ export default function BatchMoveModal({
   onClose,
   onConfirm,
 }: BatchMoveModalProps) {
+  const { t, count } = useI18n();
   const insets = useSafeAreaInsets();
   const colorScheme = useColorScheme();
   const isDark = colorScheme === "dark";
@@ -65,15 +67,15 @@ export default function BatchMoveModal({
         >
           {/* Header */}
           <View style={[styles.header, { borderBottomColor: theme.border }]}>
-            <View>
+            <View style={{ flex: 1 }}>
               <Text style={[styles.title, { color: theme.textPrimary }]}>
-                Move {selectedCount} {selectedCount === 1 ? "Item" : "Items"}
+                {t("moveItems", { items: count("items", selectedCount) })}
               </Text>
               <Text style={[styles.subtitle, { color: theme.textSecondary }]}>
-                Select the destination storage location
+                {t("chooseDestination")}
               </Text>
             </View>
-            <TouchableOpacity onPress={onClose} hitSlop={12} style={styles.closeBtn}>
+            <TouchableOpacity onPress={onClose} accessibilityRole="button" accessibilityLabel={t("close")} hitSlop={12} style={styles.closeBtn}>
               <Icon name="close" size={20} color={theme.textMuted} />
             </TouchableOpacity>
           </View>
@@ -99,10 +101,10 @@ export default function BatchMoveModal({
               </View>
               <View style={{ flex: 1 }}>
                 <Text style={[styles.locName, { color: theme.textPrimary }]}>
-                  Unassigned (No Location)
+                  {t("unassignedOption")}
                 </Text>
                 <Text style={[styles.locPath, { color: theme.textMuted }]}>
-                  Remove items from their current location
+                  {t("unassignItems")}
                 </Text>
               </View>
               {selectedLocId === null && (
@@ -167,7 +169,7 @@ export default function BatchMoveModal({
               }}
               style={[styles.confirmBtn, { backgroundColor: theme.brandPrimary }]}
             >
-              <Text style={styles.confirmBtnText}>Apply Move</Text>
+              <Text style={styles.confirmBtnText}>{t("applyMove")}</Text>
             </TouchableOpacity>
           </View>
         </View>

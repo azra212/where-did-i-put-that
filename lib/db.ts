@@ -4,6 +4,7 @@ import { getInfoAsync } from "expo-file-system/legacy";
 import * as SQLite from "expo-sqlite";
 import { Platform } from "react-native";
 import { DEFAULT_ROOMS } from "./defaultRooms";
+import { createI18n, defaultLocale, type Locale } from "./i18n";
 
 const CURRENT_DB_NAME = "whereisit.db";
 const LEGACY_DB_NAME = "where-did-i-put-that.db";
@@ -21,7 +22,7 @@ let inventoryDatabase: Promise<InventoryDatabase> | undefined;
  */
 export const SCHEMA_VERSION = 7;
 
-async function openInventoryDatabase(): Promise<InventoryDatabase> {
+async function openInventoryDatabase(locale: Locale): Promise<InventoryDatabase> {
   let databaseName = CURRENT_DB_NAME;
   let hasSeparateLegacyDatabase = false;
 
@@ -47,7 +48,7 @@ async function openInventoryDatabase(): Promise<InventoryDatabase> {
 
   const database = await SQLite.openDatabaseAsync(databaseName);
   try {
-    await migrateDatabase(database);
+    await migrateDatabase(database, locale);
     return { database, hasSeparateLegacyDatabase };
   } catch (error) {
     await database.closeAsync().catch(() => {});
@@ -55,9 +56,9 @@ async function openInventoryDatabase(): Promise<InventoryDatabase> {
   }
 }
 
-function getInventoryDatabase(): Promise<InventoryDatabase> {
+function getInventoryDatabase(locale = defaultLocale): Promise<InventoryDatabase> {
   if (!inventoryDatabase) {
-    inventoryDatabase = openInventoryDatabase().catch((error) => {
+    inventoryDatabase = openInventoryDatabase(locale).catch((error) => {
       inventoryDatabase = undefined;
       throw error;
     });
@@ -69,8 +70,8 @@ export async function getDb(): Promise<SQLite.SQLiteDatabase> {
   return (await getInventoryDatabase()).database;
 }
 
-export async function initDb() {
-  const { hasSeparateLegacyDatabase } = await getInventoryDatabase();
+export async function initDb(locale = defaultLocale) {
+  const { hasSeparateLegacyDatabase } = await getInventoryDatabase(locale);
   return { hasSeparateLegacyDatabase };
 }
 
@@ -88,7 +89,8 @@ async function columnExists(
   return cols.some((c) => c.name === column);
 }
 
-async function migrateDatabase(database: SQLite.SQLiteDatabase) {
+async function migrateDatabase(database: SQLite.SQLiteDatabase, locale = defaultLocale) {
+  const { t } = createI18n(locale);
   await database.execAsync(`
     PRAGMA journal_mode = WAL;
     PRAGMA foreign_keys = ON;
@@ -150,7 +152,7 @@ async function migrateDatabase(database: SQLite.SQLiteDatabase) {
           INSERT INTO rooms (id, name, places, icon, createdAt)
           VALUES (?, ?, '', ?, ?);
           `,
-          [randomUUID(), room.name, room.icon, new Date().toISOString()],
+          [randomUUID(), t(room.messageKey), room.icon, new Date().toISOString()],
         );
       }
     }
@@ -242,7 +244,7 @@ async function migrateDatabase(database: SQLite.SQLiteDatabase) {
           await database.runAsync(
             `INSERT INTO locations (id, name, parentId, description, icon, color, sortOrder, scope, createdAt, updatedAt, isDeleted)
              VALUES (?, ?, NULL, '', ?, '#4F8A8B', 0, 'personal', ?, ?, 0);`,
-            [randomUUID(), defaultRoom.name, defaultRoom.icon || "folder-outline", now, now],
+            [randomUUID(), t(defaultRoom.messageKey), defaultRoom.icon || "folder-outline", now, now],
           );
         }
       }

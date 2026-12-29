@@ -3,6 +3,7 @@ import * as FileSystem from "expo-file-system/legacy";
 import * as Sharing from "expo-sharing";
 import { randomUUID } from "expo-crypto";
 import { openDatabaseAsync } from "expo-sqlite";
+import { english, LocalizedError, type Translate } from "./i18n";
 import { getDb } from "./db";
 import { listLocations, type Location } from "./locationsRepo";
 import { listItems, type Item } from "./itemsRepo";
@@ -36,15 +37,15 @@ export type ImportValidationResult = {
  * Validate backup archive before attempting restore.
  * Ensures schema version matches and protects against path traversal or malicious structures.
  */
-export function validateBackup(data: any): ImportValidationResult {
+export function validateBackup(data: any, t: Translate = english): ImportValidationResult {
   if (!data || typeof data !== "object") {
-    return { isValid: false, error: "Backup file is empty or not valid JSON", locationCount: 0, itemCount: 0, photoCount: 0 };
+    return { isValid: false, error: t("backupEmpty"), locationCount: 0, itemCount: 0, photoCount: 0 };
   }
 
   if (typeof data.formatVersion !== "number" || data.formatVersion > BACKUP_FORMAT_VERSION) {
     return {
       isValid: false,
-      error: `Unsupported backup version (${data.formatVersion}). Please update Where Is It?.`,
+      error: t("backupVersion", { version: typeof data.formatVersion === "number" ? data.formatVersion : "?" }),
       locationCount: 0,
       itemCount: 0,
       photoCount: 0,
@@ -52,14 +53,14 @@ export function validateBackup(data: any): ImportValidationResult {
   }
 
   if (!Array.isArray(data.locations) || !Array.isArray(data.items)) {
-    return { isValid: false, error: "Backup data is missing required items or locations lists", locationCount: 0, itemCount: 0, photoCount: 0 };
+    return { isValid: false, error: t("backupMissingLists"), locationCount: 0, itemCount: 0, photoCount: 0 };
   }
 
   // Check for malicious file paths in photo records
   if (data.photoData && typeof data.photoData === "object") {
     for (const filename of Object.keys(data.photoData)) {
       if (filename.includes("..") || filename.includes("/") || filename.includes("\\")) {
-        return { isValid: false, error: "Dangerous file path detected in backup archive", locationCount: 0, itemCount: 0, photoCount: 0 };
+        return { isValid: false, error: t("backupUnsafePath"), locationCount: 0, itemCount: 0, photoCount: 0 };
       }
     }
   }
@@ -75,7 +76,7 @@ export function validateBackup(data: any): ImportValidationResult {
 /**
  * Export Personal inventory to a portable Where Is It? JSON file and open Share sheet.
  */
-export async function exportLocalBackup(): Promise<string> {
+export async function exportLocalBackup(t: Translate = english): Promise<string> {
   const locations = await listLocations("personal");
   const items = await listItems({ scope: "personal" });
   const itemIds = new Set(items.map(({ id }) => id));
@@ -120,7 +121,7 @@ export async function exportLocalBackup(): Promise<string> {
   if (canShare) {
     await Sharing.shareAsync(filePath, {
       mimeType: "application/json",
-      dialogTitle: "Save Where Is It? Inventory Backup",
+      dialogTitle: t("shareBackupTitle"),
       UTI: "public.json",
     });
   }
@@ -161,7 +162,7 @@ export async function restoreFromBackupPayload(
     const locationIds = new Set(payload.locations.map(({ id }) => id));
     const itemIds = new Set(payload.items.map(({ id }) => id));
     if (locationIds.size !== payload.locations.length || itemIds.size !== payload.items.length) {
-      throw new Error("This backup contains duplicate item or location IDs.");
+      throw new LocalizedError("backupDuplicateIds");
     }
     const locations = new Map(
       (await db.getAllAsync<{ id: string; scope: string }>("SELECT id, scope FROM locations"))
@@ -174,7 +175,7 @@ export async function restoreFromBackupPayload(
     for (const [archived, existing] of [[payload.locations, locations], [payload.items, items]] as const) {
       for (const { id, scope } of archived) {
         if ((scope && scope !== "personal") || (existing.has(id) && existing.get(id) !== "personal")) {
-          throw new Error("This backup conflicts with a Household item or location.");
+          throw new LocalizedError("backupHouseholdConflict");
         }
       }
     }
@@ -182,13 +183,13 @@ export async function restoreFromBackupPayload(
       id == null || locationIds.has(id) || (mode === "merge" && locations.get(id) === "personal");
     if (payload.locations.some(({ parentId }) => !knownLocation(parentId)) ||
         payload.items.some(({ locationId }) => !knownLocation(locationId))) {
-      throw new Error("This backup refers to a missing or non-Personal location.");
+      throw new LocalizedError("backupMissingLocation");
     }
 
     // Older archives could include Household photos without their parent items.
     const photos = (payload.photos ?? []).filter(({ itemId }) => itemIds.has(itemId));
     if (new Set(photos.map(({ id }) => id)).size !== photos.length) {
-      throw new Error("This backup contains duplicate photo IDs.");
+      throw new LocalizedError("backupDuplicatePhotos");
     }
     const existingPhotos = new Map(
       (await db.getAllAsync<Pick<ItemPhoto, "id" | "itemId" | "localUri">>(
@@ -197,7 +198,7 @@ export async function restoreFromBackupPayload(
     );
     for (const { id, itemId } of photos) {
       if (existingPhotos.has(id) && existingPhotos.get(id)?.itemId !== itemId) {
-        throw new Error("This backup contains a photo ID already used by another item.");
+        throw new LocalizedError("backupPhotoConflict");
       }
     }
 
@@ -215,7 +216,7 @@ export async function restoreFromBackupPayload(
         [retainedLocations, retainedLocations],
       );
       if (linkedHouseholdRecord) {
-        throw new Error("Replace would remove a location used by Household inventory.");
+        throw new LocalizedError("backupHouseholdLocation");
       }
 
       await db.runAsync(
@@ -322,7 +323,7 @@ export async function restoreFromBackupPayload(
         const extension = originalFilename.toLowerCase().endsWith(".png") ? "png" : "jpg";
         localUri = `${photoDirectory}restore-${randomUUID()}.${extension}`;
         if ((await FileSystem.getInfoAsync(localUri)).exists) {
-          throw new Error("Could not reserve a new photo file for restore.");
+          throw new LocalizedError("backupPhotoFileFailed");
         }
         // Record the fresh path before writing so a partial write can also be removed.
         createdFiles.push(localUri);

@@ -1,3 +1,5 @@
+import { categoryLabel } from "@/lib/categories";
+import { useI18n } from "@/lib/i18n/provider";
 // components/ItemDetailModal.tsx
 import React, { useEffect, useState } from "react";
 import {
@@ -42,6 +44,7 @@ export default function ItemDetailModal({
   onToggleFavorite,
   onNavigateToLocation,
 }: ItemDetailModalProps) {
+  const { t, formatDate, formatNumber, count } = useI18n();
   const insets = useSafeAreaInsets();
   const colorScheme = useColorScheme();
   const isDark = colorScheme === "dark";
@@ -76,19 +79,6 @@ export default function ItemDetailModal({
       ? photos[selectedPhotoIndex]?.localUri || item?.coverPhotoUri
       : item?.coverPhotoUri;
 
-  const formatDate = (iso?: string) => {
-    if (!iso) return "";
-    const d = new Date(iso);
-    if (isNaN(d.getTime())) return "";
-    return d.toLocaleDateString(undefined, {
-      year: "numeric",
-      month: "short",
-      day: "numeric",
-      hour: "2-digit",
-      minute: "2-digit",
-    });
-  };
-
   return (
     <Modal
       visible={visible}
@@ -113,6 +103,8 @@ export default function ItemDetailModal({
               haptics.selection();
               onClose();
             }}
+            accessibilityRole="button"
+            accessibilityLabel={t("close")}
             hitSlop={12}
             style={[styles.circleButton, { backgroundColor: theme.surface }]}
           >
@@ -123,6 +115,7 @@ export default function ItemDetailModal({
             {item && (
               <>
                 <TouchableOpacity
+                  accessibilityLabel={t(item.isFavorite ? "unfavorite" : "favorite")}
                   onPress={() => {
                     haptics.lightImpact();
                     onToggleFavorite(item.id);
@@ -130,6 +123,7 @@ export default function ItemDetailModal({
                       prev ? { ...prev, isFavorite: !prev.isFavorite } : prev,
                     );
                   }}
+                  accessibilityRole="button"
                   hitSlop={8}
                   style={[styles.circleButton, { backgroundColor: theme.surface }]}
                 >
@@ -141,11 +135,13 @@ export default function ItemDetailModal({
                 </TouchableOpacity>
 
                 <TouchableOpacity
+                  accessibilityLabel={t("duplicateItem")}
                   onPress={() => {
                     haptics.mediumImpact();
                     onDuplicate(item.id);
                     onClose();
                   }}
+                  accessibilityRole="button"
                   hitSlop={8}
                   style={[styles.circleButton, { backgroundColor: theme.surface }]}
                 >
@@ -153,11 +149,13 @@ export default function ItemDetailModal({
                 </TouchableOpacity>
 
                 <TouchableOpacity
+                  accessibilityLabel={t("delete")}
                   onPress={() => {
                     haptics.warningNotification();
                     onDelete(item.id);
                     onClose();
                   }}
+                  accessibilityRole="button"
                   hitSlop={8}
                   style={[styles.circleButton, { backgroundColor: theme.surface }]}
                 >
@@ -172,13 +170,13 @@ export default function ItemDetailModal({
           <View style={styles.loadingContainer}>
             <ActivityIndicator size="large" color={theme.brandPrimary} />
             <Text style={[styles.loadingText, { color: theme.textSecondary }]}>
-              Loading item details…
+              {t("loadingItem")}
             </Text>
           </View>
         ) : !item ? (
           <View style={styles.loadingContainer}>
             <Text style={[styles.loadingText, { color: theme.textSecondary }]}>
-              Item details could not be found.
+              {t("itemDetailsNotFound")}
             </Text>
           </View>
         ) : (
@@ -204,7 +202,7 @@ export default function ItemDetailModal({
                   />
                   <View style={styles.zoomHintPill}>
                     <Icon name="scan-outline" size={12} color="#FFFFFF" style={{ marginRight: 4 }} />
-                    <Text style={styles.zoomHintText}>Tap to view full screen</Text>
+                    <Text style={styles.zoomHintText}>{t("fullScreen")}</Text>
                   </View>
                 </Pressable>
 
@@ -218,6 +216,9 @@ export default function ItemDetailModal({
                     {photos.map((p, idx) => (
                       <TouchableOpacity
                         key={p.id || idx}
+                        accessibilityRole="button"
+                        accessibilityLabel={t("photoNumber", { count: idx + 1 })}
+                        accessibilityState={{ selected: selectedPhotoIndex === idx }}
                         onPress={() => {
                           haptics.selection();
                           setSelectedPhotoIndex(idx);
@@ -252,7 +253,7 @@ export default function ItemDetailModal({
               >
                 <Icon name="cube-outline" size={48} color={theme.brandPrimary} />
                 <Text style={[styles.noPhotoText, { color: theme.textMuted }]}>
-                  No photo attached to this item
+                  {t("noPhoto")}
                 </Text>
               </View>
             )}
@@ -271,7 +272,7 @@ export default function ItemDetailModal({
                     ]}
                   >
                     <Text style={[styles.categoryBadgeText, { color: catStyle.color }]}>
-                      {item.category}
+                      {categoryLabel(t, item.category)}
                     </Text>
                   </View>
                 )}
@@ -305,7 +306,7 @@ export default function ItemDetailModal({
                   </View>
                   <View style={{ flex: 1 }}>
                     <Text style={[styles.infoLabel, { color: theme.textMuted }]}>
-                      STORED AT LOCATION
+                      {t("storedAt")}
                     </Text>
                     <Text style={[styles.infoMainText, { color: theme.textPrimary }]}>
                       {item.locationPath || item.location}
@@ -320,7 +321,7 @@ export default function ItemDetailModal({
                   <View style={[styles.placeDetailRow, { borderTopColor: theme.borderSubtle }]}>
                     <Icon name="bookmark-outline" size={14} color={theme.textMuted} />
                     <Text style={[styles.placeDetailText, { color: theme.textSecondary }]}>
-                      Specific place: <Text style={{ fontWeight: "600" }}>{item.location}</Text>
+                      {t("specificPlace", { place: item.location })}
                     </Text>
                   </View>
                 ) : null}
@@ -336,7 +337,7 @@ export default function ItemDetailModal({
                 ]}
               >
                 <Text style={[styles.infoLabel, { color: theme.textMuted }]}>
-                  DESCRIPTION & NOTES
+                  {t("notesHeading")}
                 </Text>
                 <Text style={[styles.descriptionBody, { color: theme.textPrimary }]}>
                   {item.description}
@@ -353,7 +354,7 @@ export default function ItemDetailModal({
                 ]}
               >
                 <Text style={[styles.infoLabel, { color: theme.textMuted }]}>
-                  TAGS
+                  {t("tagsHeading")}
                 </Text>
                 <View style={styles.tagsContainer}>
                   {item.tags.map((tag, idx) => (
@@ -374,7 +375,11 @@ export default function ItemDetailModal({
             <View style={styles.timestampRow}>
               <Icon name="time-outline" size={13} color={theme.textMuted} />
               <Text style={[styles.timestampText, { color: theme.textMuted }]}>
-                Created: {formatDate(item.createdAt)}
+                {t("createdDate", {
+                  date: formatDate(item.createdAt, {
+                    year: "numeric", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit",
+                  }),
+                })}
               </Text>
             </View>
           </ScrollView>
@@ -404,7 +409,7 @@ export default function ItemDetailModal({
               ]}
             >
               <Icon name="create-outline" size={18} color="#FFFFFF" style={{ marginRight: 6 }} />
-              <Text style={styles.editButtonText}>Edit Item Details</Text>
+              <Text style={styles.editButtonText}>{t("editItemDetails")}</Text>
             </TouchableOpacity>
           </View>
         )}
@@ -426,11 +431,13 @@ export default function ItemDetailModal({
               >
                 <Text style={styles.fullScreenCounter}>
                   {photos.length > 1
-                    ? `${selectedPhotoIndex + 1} / ${photos.length}`
-                    : "Photo"}
+                    ? t("photoPosition", { position: selectedPhotoIndex + 1, total: photos.length })
+                    : count("photos", 1)}
                 </Text>
                 <TouchableOpacity
                   onPress={() => setFullScreenViewerVisible(false)}
+                  accessibilityRole="button"
+                  accessibilityLabel={t("close")}
                   hitSlop={12}
                   style={styles.fullScreenCloseBtn}
                 >
@@ -454,6 +461,8 @@ export default function ItemDetailModal({
                   ]}
                 >
                   <TouchableOpacity
+                    accessibilityRole="button"
+                    accessibilityLabel={t("previousPhoto")}
                     onPress={() => {
                       haptics.selection();
                       setSelectedPhotoIndex((prev) =>
@@ -466,10 +475,12 @@ export default function ItemDetailModal({
                   </TouchableOpacity>
 
                   <Text style={styles.fullScreenPhotoName}>
-                    {photos[selectedPhotoIndex]?.isCover ? "Cover Photo" : "Item Photo"}
+                    {photos[selectedPhotoIndex]?.isCover ? t("coverPhoto") : t("itemPhoto")}
                   </Text>
 
                   <TouchableOpacity
+                    accessibilityRole="button"
+                    accessibilityLabel={t("nextPhoto")}
                     onPress={() => {
                       haptics.selection();
                       setSelectedPhotoIndex((prev) =>

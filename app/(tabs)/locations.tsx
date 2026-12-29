@@ -1,7 +1,9 @@
+import { locationColorLabel, locationIconLabel } from "@/lib/i18n/locationOptions";
+import { errorMessage } from "@/lib/i18n";
+import { useI18n } from "@/lib/i18n/provider";
 // app/(tabs)/locations.tsx
 import React, { useCallback, useMemo, useState } from "react";
 import {
-  Alert,
   FlatList,
   Modal,
   Pressable,
@@ -70,6 +72,7 @@ const DEFAULT_FORM: LocationFormState = {
 };
 
 export default function LocationsScreen() {
+  const { t, count, alert } = useI18n();
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const colorScheme = useColorScheme();
@@ -139,8 +142,8 @@ export default function LocationsScreen() {
       });
       setCreateModalVisible(false);
       await loadLocations();
-    } catch (err: any) {
-      Alert.alert("Error", err.message || "Failed to create location.");
+    } catch (err) {
+      alert(t("error"), errorMessage(t, err, "createLocationFailed"));
     }
   };
 
@@ -172,28 +175,28 @@ export default function LocationsScreen() {
       setEditModalVisible(false);
       setEditingLocation(null);
       await loadLocations();
-    } catch (err: any) {
-      Alert.alert("Error", err.message || "Failed to update location.");
+    } catch (err) {
+      alert(t("error"), errorMessage(t, err, "updateLocationFailed"));
     }
   };
 
   // ─── Delete ────────────────────────────────────────────────────────────────
 
   const confirmDelete = (loc: LocationWithMeta) => {
-    Alert.alert(
-      "Delete Location",
-      `Are you sure you want to delete "${loc.name}"? Contained items will safely be kept and moved to their parent location.`,
+    alert(
+      t("deleteLocation"),
+      t("deleteLocationPrompt", { name: loc.name }),
       [
-        { text: "Cancel", style: "cancel" },
+        { text: t("cancel"), style: "cancel" },
         {
-          text: "Delete",
+          text: t("delete"),
           style: "destructive",
           onPress: async () => {
             try {
               await deleteLocation(loc.id, true);
               await loadLocations();
-            } catch (err: any) {
-              Alert.alert("Error", err.message || "Failed to delete location.");
+            } catch (err) {
+              alert(t("error"), errorMessage(t, err, "deleteLocationFailed"));
             }
           },
         },
@@ -213,27 +216,29 @@ export default function LocationsScreen() {
     return (
       <>
         {/* Name */}
-        <Text style={styles.label}>Location Name *</Text>
+        <Text style={styles.label}>{t("locationName")}</Text>
         <TextInput
+          accessibilityLabel={t("locationName")}
           value={form.name}
           onChangeText={(v) => setForm({ ...form, name: v })}
-          placeholder="e.g. Attic, Garage Shelf B, Holiday Box 2"
+          placeholder={t("locationExample")}
           placeholderTextColor="#94A3B8"
           style={styles.input}
         />
 
         {/* Description */}
-        <Text style={styles.label}>Description (optional)</Text>
+        <Text style={styles.label}>{t("locationDescription")}</Text>
         <TextInput
+          accessibilityLabel={t("locationDescription")}
           value={form.description}
           onChangeText={(v) => setForm({ ...form, description: v })}
-          placeholder="Notes or placement details"
+          placeholder={t("placementNotes")}
           placeholderTextColor="#94A3B8"
           style={styles.input}
         />
 
         {/* Parent Location Picker */}
-        <Text style={styles.label}>Parent Location</Text>
+        <Text style={styles.label}>{t("parentLocation")}</Text>
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
@@ -252,7 +257,7 @@ export default function LocationsScreen() {
                 form.parentId === null && styles.parentChipTextActive,
               ]}
             >
-              None (Top Level)
+              {t("topLevel")}
             </Text>
           </Pressable>
 
@@ -278,11 +283,14 @@ export default function LocationsScreen() {
         </ScrollView>
 
         {/* Icon Selector */}
-        <Text style={styles.label}>Icon</Text>
+        <Text style={styles.label}>{t("icon")}</Text>
         <View style={styles.iconGrid}>
           {LOCATION_ICONS.map((iconName) => (
             <Pressable
               key={iconName}
+              accessibilityRole="radio"
+              accessibilityLabel={locationIconLabel(t, iconName)}
+              accessibilityState={{ checked: form.icon === iconName }}
               onPress={() => setForm({ ...form, icon: iconName })}
               style={[
                 styles.iconOption,
@@ -299,11 +307,14 @@ export default function LocationsScreen() {
         </View>
 
         {/* Color Selector */}
-        <Text style={styles.label}>Color</Text>
+        <Text style={styles.label}>{t("color")}</Text>
         <View style={styles.colorRow}>
           {LOCATION_COLORS.map((col) => (
             <Pressable
               key={col}
+              accessibilityRole="radio"
+              accessibilityLabel={locationColorLabel(t, col)}
+              accessibilityState={{ checked: form.color === col }}
               onPress={() => setForm({ ...form, color: col })}
               style={[
                 styles.colorDot,
@@ -332,9 +343,9 @@ export default function LocationsScreen() {
       >
         <View style={styles.headerRow}>
           <View>
-            <Text style={[styles.headerTitle, { color: theme.textPrimary }]}>Storage Locations</Text>
+            <Text style={[styles.headerTitle, { color: theme.textPrimary }]}>{t("storageLocations")}</Text>
             <Text style={[styles.headerSubtitle, { color: theme.textSecondary }]}>
-              Organize rooms, cabinets, and boxes
+              {t("organizeLocations")}
             </Text>
           </View>
           <TouchableOpacity
@@ -345,7 +356,7 @@ export default function LocationsScreen() {
             style={[styles.addButton, { backgroundColor: theme.brandPrimary }]}
           >
             <Icon name="add" size={20} color="#FFFFFF" />
-            <Text style={styles.addButtonText}>Add</Text>
+            <Text style={styles.addButtonText}>{t("add")}</Text>
           </TouchableOpacity>
         </View>
 
@@ -366,9 +377,10 @@ export default function LocationsScreen() {
             style={{ marginRight: 8 }}
           />
           <TextInput
+            accessibilityLabel={t("searchLocations")}
             value={searchQuery}
             onChangeText={setSearchQuery}
-            placeholder="Search locations…"
+            placeholder={t("searchLocations")}
             placeholderTextColor={theme.textMuted}
             style={[styles.searchInput, { color: theme.textPrimary }]}
             returnKeyType="search"
@@ -376,6 +388,8 @@ export default function LocationsScreen() {
           />
           {searchQuery.length > 0 && (
             <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={t("clearSearch")}
               onPress={() => {
                 haptics.lightImpact();
                 setSearchQuery("");
@@ -402,7 +416,8 @@ export default function LocationsScreen() {
             searchQuery ? (
               <EmptyState
                 type="search"
-                searchQuery={searchQuery}
+                title={t("emptyLocationSearch", { query: searchQuery })}
+                subtitle={t("emptySearchHint")}
                 onAction={() => {
                   haptics.lightImpact();
                   setSearchQuery("");
@@ -411,9 +426,9 @@ export default function LocationsScreen() {
             ) : (
               <EmptyState
                 type="location"
-                title="No locations yet"
-                subtitle="Create rooms or storage areas (e.g. Attic, Garage, Holiday Box) to organize your inventory."
-                actionLabel="+ Add Your First Location"
+                title={t("noLocations")}
+                subtitle={t("noLocationsHint")}
+                actionLabel={t("firstLocation")}
                 onAction={() => {
                   haptics.selection();
                   openCreateModal();
@@ -467,7 +482,7 @@ export default function LocationsScreen() {
             </View>
 
             <View style={[styles.countBadge, { backgroundColor: theme.surface }]}>
-              <Text style={[styles.countText, { color: theme.brandPrimary }]}>{item.itemCount} items</Text>
+              <Text style={[styles.countText, { color: theme.brandPrimary }]}>{count("items", item.itemCount)}</Text>
             </View>
 
             {/* Edit button */}
@@ -477,6 +492,8 @@ export default function LocationsScreen() {
                 haptics.selection();
                 openEditModal(item);
               }}
+              accessibilityRole="button"
+              accessibilityLabel={t("editLocation")}
               style={styles.editIconBtn}
               hitSlop={8}
             >
@@ -498,8 +515,8 @@ export default function LocationsScreen() {
         <View style={styles.modalOverlay}>
           <View style={styles.modalContent}>
             <View style={styles.modalHeader}>
-              <Text style={styles.modalTitle}>New Storage Location</Text>
-              <Pressable onPress={() => setCreateModalVisible(false)}>
+              <Text style={styles.modalTitle}>{t("newLocation")}</Text>
+              <Pressable onPress={() => setCreateModalVisible(false)} accessibilityRole="button" accessibilityLabel={t("close")}>
                 <Icon name="close" size={24} color="#64748B" />
               </Pressable>
             </View>
@@ -515,7 +532,7 @@ export default function LocationsScreen() {
                   !createForm.name.trim() && styles.saveButtonDisabled,
                 ]}
               >
-                <Text style={styles.saveButtonText}>Create Location</Text>
+                <Text style={styles.saveButtonText}>{t("createLocation")}</Text>
               </TouchableOpacity>
             </ScrollView>
           </View>
@@ -532,7 +549,7 @@ export default function LocationsScreen() {
         <View style={styles.modalOverlay}>
           <View style={styles.modalContent}>
             <View style={styles.modalHeader}>
-              <Text style={styles.modalTitle}>Edit Location</Text>
+              <Text style={styles.modalTitle}>{t("editLocation")}</Text>
               <View style={styles.modalHeaderActions}>
                 {editingLocation && (
                   <Pressable
@@ -540,12 +557,14 @@ export default function LocationsScreen() {
                       setEditModalVisible(false);
                       confirmDelete(editingLocation);
                     }}
+                    accessibilityRole="button"
+                    accessibilityLabel={t("deleteLocation")}
                     style={styles.deleteIconBtn}
                   >
                     <Icon name="trash-outline" size={20} color="#EF4444" />
                   </Pressable>
                 )}
-                <Pressable onPress={() => setEditModalVisible(false)}>
+                <Pressable onPress={() => setEditModalVisible(false)} accessibilityRole="button" accessibilityLabel={t("close")}>
                   <Icon name="close" size={24} color="#64748B" />
                 </Pressable>
               </View>
@@ -562,7 +581,7 @@ export default function LocationsScreen() {
                   !editForm.name.trim() && styles.saveButtonDisabled,
                 ]}
               >
-                <Text style={styles.saveButtonText}>Save Changes</Text>
+                <Text style={styles.saveButtonText}>{t("saveChanges")}</Text>
               </TouchableOpacity>
             </ScrollView>
           </View>

@@ -1,9 +1,10 @@
+import { errorMessage } from "@/lib/i18n";
+import { useI18n } from "@/lib/i18n/provider";
 import { isLocalBeta } from "@/lib/localBeta";
 // app/edit-item/[id].tsx
 import React, { useEffect, useState } from "react";
 import {
   ActivityIndicator,
-  Alert,
   Image,
   KeyboardAvoidingView,
   Platform,
@@ -24,13 +25,14 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import ScreenHeader from "@/components/ScreenHeader";
 import { deleteItem, duplicateItem, getItemById, updateItem, type ItemWithPhotos } from "@/lib/itemsRepo";
 import { listLocationsWithMeta, type LocationWithMeta } from "@/lib/locationsRepo";
-import { ITEM_CATEGORIES } from "@/lib/categories";
+import { categoryLabel, ITEM_CATEGORIES } from "@/lib/categories";
 import { savePhotoLocally, removePhoto, setCoverPhoto } from "@/lib/photoService";
 import { useColorScheme } from "@/hooks/use-color-scheme";
 import { Colors } from "@/constants/theme";
 import { haptics } from "@/lib/haptics";
 
 export default function EditItemScreen() {
+  const { t, locale, alert } = useI18n();
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
   const insets = useSafeAreaInsets();
@@ -91,7 +93,7 @@ export default function EditItemScreen() {
     try {
       const perm = await ImagePicker.requestCameraPermissionsAsync();
       if (!perm.granted) {
-        Alert.alert("Camera Permission Required", "Camera access is needed to take a photo.");
+        alert(t("cameraPermissionTitle"), t("cameraPhotoPermission"));
         return;
       }
       const result = await ImagePicker.launchCameraAsync({
@@ -178,8 +180,8 @@ export default function EditItemScreen() {
         locationId: selectedLocationId,
       });
       router.back();
-    } catch (err: any) {
-      Alert.alert("Update Error", err.message || "Failed to update item.");
+    } catch (err) {
+      alert(t("updateError"), errorMessage(t, err, "updateItemFailed"));
     } finally {
       setSaving(false);
     }
@@ -188,20 +190,20 @@ export default function EditItemScreen() {
   // Duplicate item
   const handleDuplicateItem = () => {
     if (!id || !item) return;
-    Alert.alert(
-      "Duplicate Item?",
-      `Create a copy of "${item.name}" and switch to editing the duplicate?`,
+    alert(
+      t("duplicateItemQuestion"),
+      t("duplicateItemPrompt", { name: item.name }),
       [
-        { text: "Cancel", style: "cancel" },
+        { text: t("cancel"), style: "cancel" },
         {
-          text: "Duplicate",
+          text: t("duplicate"),
           onPress: async () => {
             try {
               setSaving(true);
-              const cloned = await duplicateItem(id);
+              const cloned = await duplicateItem(id, locale);
               router.replace(`/edit-item/${cloned.id}`);
-            } catch (err: any) {
-              Alert.alert("Duplication Error", err.message || "Could not duplicate item.");
+            } catch (err) {
+              alert(t("duplicationError"), errorMessage(t, err, "duplicateFailed"));
             } finally {
               setSaving(false);
             }
@@ -214,10 +216,10 @@ export default function EditItemScreen() {
   // Delete item
   const handleDeleteItem = () => {
     if (!id || !item) return;
-    Alert.alert("Delete Item?", `Are you sure you want to delete "${item.name}"?`, [
-      { text: "Cancel", style: "cancel" },
+    alert(t("deleteItemQuestion"), t("deleteItemPrompt", { name: item.name }), [
+      { text: t("cancel"), style: "cancel" },
       {
-        text: "Delete",
+        text: t("delete"),
         style: "destructive",
         onPress: async () => {
           await deleteItem(id);
@@ -238,9 +240,9 @@ export default function EditItemScreen() {
   if (!item) {
     return (
       <View style={[styles.center, { backgroundColor: theme.background }]}>
-        <Text style={[styles.notFoundText, { color: theme.textPrimary }]}>Item not found</Text>
+        <Text style={[styles.notFoundText, { color: theme.textPrimary }]}>{t("itemNotFound")}</Text>
         <TouchableOpacity onPress={() => router.back()} style={styles.backButton}>
-          <Text style={styles.backButtonText}>Go Back</Text>
+          <Text style={styles.backButtonText}>{t("back")}</Text>
         </TouchableOpacity>
       </View>
     );
@@ -248,7 +250,7 @@ export default function EditItemScreen() {
 
   return (
     <View style={[styles.container, { backgroundColor: theme.background }]}>
-      <ScreenHeader screenName="Edit Item" backButton />
+      <ScreenHeader screenName={t("editItem")} backButton />
 
       <KeyboardAvoidingView
         behavior={Platform.OS === "ios" ? "padding" : undefined}
@@ -262,7 +264,7 @@ export default function EditItemScreen() {
           keyboardShouldPersistTaps="handled"
         >
           {/* Photos */}
-          <Text style={[styles.label, { color: theme.textSecondary }]}>Photographs</Text>
+          <Text style={[styles.label, { color: theme.textSecondary }]}>{t("photos")}</Text>
           <ScrollView
             horizontal
             showsHorizontalScrollIndicator={false}
@@ -273,7 +275,7 @@ export default function EditItemScreen() {
               style={[styles.photoActionButton, { backgroundColor: theme.card, borderColor: theme.border }]}
             >
               <Icon name="camera" size={24} color={theme.brandPrimary} />
-              <Text style={[styles.photoActionText, { color: theme.brandPrimary }]}>Take Photo</Text>
+              <Text style={[styles.photoActionText, { color: theme.brandPrimary }]}>{t("takePhoto")}</Text>
             </TouchableOpacity>
 
             <TouchableOpacity
@@ -281,7 +283,7 @@ export default function EditItemScreen() {
               style={[styles.photoActionButton, { backgroundColor: theme.card, borderColor: theme.border }]}
             >
               <Icon name="images-outline" size={24} color={theme.textMuted} />
-              <Text style={[styles.photoActionText, { color: theme.textSecondary }]}>Gallery</Text>
+              <Text style={[styles.photoActionText, { color: theme.textSecondary }]}>{t("gallery")}</Text>
             </TouchableOpacity>
 
             {item.photos.map((photo) => (
@@ -289,19 +291,21 @@ export default function EditItemScreen() {
                 <Image source={{ uri: photo.localUri }} style={styles.thumbImage} />
                 {photo.isCover ? (
                   <View style={styles.coverBadge}>
-                    <Text style={styles.coverBadgeText}>Cover</Text>
+                    <Text style={styles.coverBadgeText}>{t("cover")}</Text>
                   </View>
                 ) : (
                   <Pressable
                     onPress={() => handleMakeCover(photo.id)}
                     style={styles.makeCoverBadge}
                   >
-                    <Text style={styles.makeCoverText}>Set Cover</Text>
+                    <Text style={styles.makeCoverText}>{t("setCover")}</Text>
                   </Pressable>
                 )}
                 <Pressable
                   onPress={() => handleDeletePhoto(photo.id)}
                   hitSlop={8}
+                  accessibilityRole="button"
+                  accessibilityLabel={t("removePhoto")}
                   style={styles.removePhotoButton}
                 >
                   <Icon name="close-circle" size={20} color={theme.danger} />
@@ -311,8 +315,9 @@ export default function EditItemScreen() {
           </ScrollView>
 
           {/* Item Name */}
-          <Text style={[styles.label, { color: theme.textSecondary }]}>Item Name *</Text>
+          <Text style={[styles.label, { color: theme.textSecondary }]}>{t("itemName")}</Text>
           <TextInput
+            accessibilityLabel={t("itemName")}
             value={name}
             onChangeText={setName}
             placeholderTextColor={theme.textMuted}
@@ -327,7 +332,7 @@ export default function EditItemScreen() {
           />
 
           {/* Storage Location */}
-          <Text style={[styles.label, { color: theme.textSecondary }]}>Storage Location</Text>
+          <Text style={[styles.label, { color: theme.textSecondary }]}>{t("storageLocation")}</Text>
           <ScrollView
             horizontal
             showsHorizontalScrollIndicator={false}
@@ -348,7 +353,7 @@ export default function EditItemScreen() {
                   selectedLocationId === null && styles.choiceChipTextActive,
                 ]}
               >
-                Unassigned
+                {t("unassigned")}
               </Text>
             </Pressable>
 
@@ -381,11 +386,12 @@ export default function EditItemScreen() {
           </ScrollView>
 
           {/* Specific Spot */}
-          <Text style={[styles.label, { color: theme.textSecondary }]}>Specific Spot (optional)</Text>
+          <Text style={[styles.label, { color: theme.textSecondary }]}>{t("specificSpot")}</Text>
           <TextInput
+            accessibilityLabel={t("specificSpot")}
             value={placeDetail}
             onChangeText={setPlaceDetail}
-            placeholder="e.g. Shelf, drawer, tote"
+            placeholder={t("shortSpotExample")}
             placeholderTextColor={theme.textMuted}
             style={[
               styles.input,
@@ -398,7 +404,7 @@ export default function EditItemScreen() {
           />
 
           {/* Category */}
-          <Text style={[styles.label, { color: theme.textSecondary }]}>Category</Text>
+          <Text style={[styles.label, { color: theme.textSecondary }]}>{t("category")}</Text>
           <ScrollView
             horizontal
             showsHorizontalScrollIndicator={false}
@@ -426,20 +432,21 @@ export default function EditItemScreen() {
                     category === cat.label && styles.choiceChipTextActive,
                   ]}
                 >
-                  {cat.label}
+                  {categoryLabel(t, cat.label)}
                 </Text>
               </Pressable>
             ))}
           </ScrollView>
 
           {/* Tags */}
-          <Text style={[styles.label, { color: theme.textSecondary }]}>Tags</Text>
+          <Text style={[styles.label, { color: theme.textSecondary }]}>{t("tags")}</Text>
           <View style={styles.tagInputRow}>
             <TextInput
+              accessibilityLabel={t("tags")}
               value={tagInput}
               onChangeText={setTagInput}
               onSubmitEditing={handleAddTag}
-              placeholder="Add tag and tap Add"
+              placeholder={t("addTag")}
               placeholderTextColor={theme.textMuted}
               style={[
                 styles.input,
@@ -456,7 +463,7 @@ export default function EditItemScreen() {
               onPress={handleAddTag}
               style={[styles.addTagButton, { backgroundColor: theme.brandPrimaryMuted }]}
             >
-              <Text style={[styles.addTagButtonText, { color: theme.brandPrimary }]}>Add</Text>
+              <Text style={[styles.addTagButtonText, { color: theme.brandPrimary }]}>{t("add")}</Text>
             </TouchableOpacity>
           </View>
 
@@ -465,7 +472,7 @@ export default function EditItemScreen() {
               {tags.map((tag) => (
                 <View key={tag} style={[styles.tagBadge, { backgroundColor: theme.surface, borderColor: theme.border }]}>
                   <Text style={[styles.tagBadgeText, { color: theme.textPrimary }]}>#{tag}</Text>
-                  <Pressable onPress={() => handleRemoveTag(tag)} hitSlop={6}>
+                  <Pressable onPress={() => handleRemoveTag(tag)} accessibilityRole="button" accessibilityLabel={t("removeTag", { tag })} hitSlop={6}>
                     <Icon name="close" size={14} color={theme.textMuted} />
                   </Pressable>
                 </View>
@@ -474,13 +481,14 @@ export default function EditItemScreen() {
           )}
 
           {/* Notes & Description */}
-          <Text style={[styles.label, { color: theme.textSecondary }]}>Notes & Description</Text>
+          <Text style={[styles.label, { color: theme.textSecondary }]}>{t("notes")}</Text>
           <TextInput
+            accessibilityLabel={t("notes")}
             value={description}
             onChangeText={setDescription}
             multiline
             numberOfLines={3}
-            placeholder="Additional notes"
+            placeholder={t("extraNotes")}
             placeholderTextColor={theme.textMuted}
             style={[
               styles.input,
@@ -498,10 +506,11 @@ export default function EditItemScreen() {
           <View style={[styles.switchRow, { backgroundColor: theme.card, borderColor: theme.border }]}>
             <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
               <Icon name="star" size={20} color={isFavorite ? theme.accentAmber : theme.textMuted} />
-              <Text style={[styles.switchLabel, { color: theme.textPrimary }]}>Mark as Favorite</Text>
+              <Text style={[styles.switchLabel, { color: theme.textPrimary }]}>{t("markFavorite")}</Text>
             </View>
             <Switch
               value={isFavorite}
+              accessibilityLabel={t("markFavorite")}
               onValueChange={setIsFavorite}
               trackColor={{ false: theme.border, true: theme.brandPrimary }}
             />
@@ -517,7 +526,7 @@ export default function EditItemScreen() {
               style={[styles.duplicateItemButton, { backgroundColor: theme.brandPrimaryMuted }]}
             >
               <Icon name="copy-outline" size={18} color={theme.brandPrimary} />
-              <Text style={[styles.duplicateItemButtonText, { color: theme.brandPrimary }]}>Duplicate</Text>
+              <Text style={[styles.duplicateItemButtonText, { color: theme.brandPrimary }]}>{t("duplicate")}</Text>
             </TouchableOpacity>
 
             <TouchableOpacity
@@ -528,7 +537,7 @@ export default function EditItemScreen() {
               style={[styles.deleteItemButton, { backgroundColor: isDark ? "#381515" : "#FEE2E2" }]}
             >
               <Icon name="trash-outline" size={18} color={theme.danger} />
-              <Text style={styles.deleteItemButtonText}>Delete</Text>
+              <Text style={styles.deleteItemButtonText}>{t("delete")}</Text>
             </TouchableOpacity>
           </View>
         </ScrollView>
@@ -561,7 +570,7 @@ export default function EditItemScreen() {
             ) : (
               <>
                 <Icon name="checkmark-circle" size={20} color="#FFFFFF" />
-                <Text style={styles.saveButtonText}>Update Item</Text>
+                <Text style={styles.saveButtonText}>{t("updateItem")}</Text>
               </>
             )}
           </TouchableOpacity>

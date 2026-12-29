@@ -1,4 +1,5 @@
 // lib/locationsRepo.ts
+import { LocalizedError } from "./i18n";
 import { randomUUID } from "expo-crypto";
 import { getAll, getFirst, run } from "./db";
 
@@ -153,7 +154,7 @@ export async function createLocation(params: {
   if (parentId) {
     const all = await listLocations(scope, householdId);
     if (detectCycle(id, parentId, all)) {
-      throw new Error("Cannot set parent: circular location hierarchy detected.");
+      throw new LocalizedError("locationCycle");
     }
   }
 
@@ -186,7 +187,7 @@ export async function updateLocation(
   if (newParentId !== existing.parentId) {
     const all = await listLocations(existing.scope, existing.householdId);
     if (detectCycle(id, newParentId, all)) {
-      throw new Error("Cannot move location: circular hierarchy detected.");
+      throw new LocalizedError("locationCycle");
     }
   }
 

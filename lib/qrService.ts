@@ -1,6 +1,7 @@
 // lib/qrService.ts
 import * as Print from "expo-print";
 import * as Sharing from "expo-sharing";
+import { createI18n, defaultLocale, type Locale } from "./i18n";
 import { type Location } from "./locationsRepo";
 
 export const QR_SCHEME = "whereisit";
@@ -87,23 +88,27 @@ export function parseLocationQrUri(scannedText: string): ParsedQrLocation {
   }
 }
 
-/**
- * Generate an HTML document for printable storage box labels.
- */
-export function createLabelHtml(params: {
+type PrintableLabel = {
   locationName: string;
   breadcrumb: string;
   qrPayload: string;
-}): string {
+  locale?: Locale;
+};
+
+/**
+ * Generate an HTML document for printable storage box labels.
+ */
+export function createLabelHtml(params: PrintableLabel): string {
+  const { t, locale } = createI18n(params.locale ?? defaultLocale);
   // Use quickchart / api.qrserver.com or embed standard SVG for crisp vector QR print output
   const qrImageUrl = `https://api.qrserver.com/v1/create-qr-code/?size=240x240&margin=4&data=${encodeURIComponent(params.qrPayload)}`;
 
   return `
     <!DOCTYPE html>
-    <html>
+    <html lang="${locale}">
       <head>
         <meta charset="utf-8">
-        <title>Where Is It? Storage Label - ${params.locationName}</title>
+        <title>${t("labelTitle", { name: params.locationName })}</title>
         <style>
           @page {
             size: auto;
@@ -206,20 +211,20 @@ export function createLabelHtml(params: {
         <div class="label-card">
           <div class="header">
             <span class="brand-title">WHERE IS IT?</span>
-            <span class="brand-tagline">Put it away. Find it again.</span>
+            <span class="brand-tagline">${t("tagline")}</span>
           </div>
           <div class="content">
             <div class="qr-container">
-              <img class="qr-image" src="${qrImageUrl}" alt="Storage Box QR" />
+              <img class="qr-image" src="${qrImageUrl}" alt="${t("qrLabel")}" />
             </div>
             <div class="info">
               <h2 class="location-name">${params.locationName}</h2>
               ${params.breadcrumb ? `<p class="breadcrumb">${params.breadcrumb}</p>` : ""}
-              <span class="scan-hint">Scan with Where Is It? App</span>
+              <span class="scan-hint">${t("scanWithApp")}</span>
             </div>
           </div>
           <div class="footer">
-            Printed with Where Is It? • ID: ${params.qrPayload.slice(-8)}
+            ${t("labelFooter", { id: params.qrPayload.slice(-8) })}
           </div>
         </div>
       </body>
@@ -230,11 +235,7 @@ export function createLabelHtml(params: {
 /**
  * Print storage box label directly to a printer.
  */
-export async function printStorageLabel(params: {
-  locationName: string;
-  breadcrumb: string;
-  qrPayload: string;
-}): Promise<void> {
+export async function printStorageLabel(params: PrintableLabel): Promise<void> {
   const html = createLabelHtml(params);
   await Print.printAsync({ html });
 }
@@ -242,11 +243,7 @@ export async function printStorageLabel(params: {
 /**
  * Generate a PDF of the storage box label and open the system Share sheet.
  */
-export async function shareStorageLabelPdf(params: {
-  locationName: string;
-  breadcrumb: string;
-  qrPayload: string;
-}): Promise<void> {
+export async function shareStorageLabelPdf(params: PrintableLabel): Promise<void> {
   const html = createLabelHtml(params);
   const { uri } = await Print.printToFileAsync({ html });
   const isAvailable = await Sharing.isAvailableAsync();
@@ -254,7 +251,7 @@ export async function shareStorageLabelPdf(params: {
     await Sharing.shareAsync(uri, {
       UTI: ".pdf",
       mimeType: "application/pdf",
-      dialogTitle: `Storage Label - ${params.locationName}`,
+      dialogTitle: createI18n(params.locale ?? defaultLocale).t("shareLabelTitle", { name: params.locationName }),
     });
   }
 }

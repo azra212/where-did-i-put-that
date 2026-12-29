@@ -1,8 +1,8 @@
+import { useI18n } from "@/lib/i18n/provider";
 // app/(tabs)/scan.tsx
 import { isLocalBeta } from "@/lib/localBeta";
 import React, { useState, useEffect } from "react";
 import {
-  Alert,
   Platform,
   Pressable,
   StyleSheet,
@@ -21,6 +21,7 @@ import { useColorScheme } from "@/hooks/use-color-scheme";
 import { Colors } from "@/constants/theme";
 
 export default function ScanScreen() {
+  const { t, alert } = useI18n();
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { isPro } = useEntitlements();
@@ -42,12 +43,12 @@ export default function ScanScreen() {
     setScanned(true);
 
     if (!isLocalBeta && !isPro) {
-      Alert.alert(
-        "Where Is It? Pro Feature",
-        "QR box scanning is a Where Is It? Pro feature. Upgrade to print and scan QR labels for your storage boxes.",
+      alert(
+        t("proFeature"),
+        t("scanProMessage"),
         [
-          { text: "View Pro Plans", onPress: () => router.push("/paywall") },
-          { text: "Cancel", style: "cancel", onPress: () => setScanned(false) },
+          { text: t("viewPlans"), onPress: () => router.push("/paywall") },
+          { text: t("cancel"), style: "cancel", onPress: () => setScanned(false) },
         ],
       );
       return;
@@ -55,10 +56,10 @@ export default function ScanScreen() {
 
     const parsed = parseLocationQrUri(data);
     if (!parsed.isValid || !parsed.locationId) {
-      Alert.alert(
-        "Invalid QR Code",
-        parsed.error || "This code is not a recognized Where Is It? storage location label.",
-        [{ text: "Scan Again", onPress: () => setScanned(false) }],
+      alert(
+        t("invalidQr"),
+        parsed.error || t("unrecognizedQr"),
+        [{ text: t("scanAgain"), onPress: () => setScanned(false) }],
       );
       return;
     }
@@ -67,10 +68,10 @@ export default function ScanScreen() {
     const loc = await getLocationById(parsed.locationId);
     if (!loc || (isLocalBeta && loc.scope !== "personal")) {
       haptics.errorNotification();
-      Alert.alert(
-        "Location Not Found",
-        "This storage location was not found in your inventory. It may have been deleted or not yet synced to this device.",
-        [{ text: "OK", onPress: () => setScanned(false) }],
+      alert(
+        t("locationNotFound"),
+        t("missingQrLocation"),
+        [{ text: t("ok"), onPress: () => setScanned(false) }],
       );
       return;
     }
@@ -84,7 +85,7 @@ export default function ScanScreen() {
   if (!permission) {
     return (
       <View style={styles.center}>
-        <Text style={styles.infoText}>Requesting camera permission…</Text>
+        <Text style={styles.infoText}>{t("requestingCamera")}</Text>
       </View>
     );
   }
@@ -93,12 +94,12 @@ export default function ScanScreen() {
     return (
       <View style={[styles.center, { padding: 24 }]}>
         <Icon name="camera-outline" size={56} color="#4F8A8B" />
-        <Text style={styles.permTitle}>Camera Access Required</Text>
+        <Text style={styles.permTitle}>{t("cameraPermissionTitle")}</Text>
         <Text style={styles.permSubtitle}>
-          Where Is It? needs camera permission to scan storage box QR labels and view their contents.
+          {t("scanCameraPermission")}
         </Text>
         <Pressable onPress={requestPermission} style={styles.permButton}>
-          <Text style={styles.permButtonText}>Grant Permission</Text>
+          <Text style={styles.permButtonText}>{t("grantPermission")}</Text>
         </Pressable>
       </View>
     );
@@ -117,9 +118,11 @@ export default function ScanScreen() {
         {/* Overlay with scanning guide */}
         <View style={[styles.overlay, { paddingTop: insets.top + 20 }]}>
           <View style={styles.headerRow}>
-            <Text style={styles.overlayTitle}>Scan Box QR</Text>
+            <Text style={styles.overlayTitle}>{t("scanBox")}</Text>
             <Pressable
               onPress={() => setTorch((prev) => !prev)}
+              accessibilityRole="button"
+              accessibilityLabel={t(torch ? "torchOff" : "torchOn")}
               style={styles.torchButton}
             >
               <Icon
@@ -131,7 +134,7 @@ export default function ScanScreen() {
           </View>
 
           <Text style={styles.overlaySubtitle}>
-            Align storage box QR code within the frame
+            {t("alignQr")}
           </Text>
 
           {/* Target Box */}
@@ -144,7 +147,7 @@ export default function ScanScreen() {
 
           {scanned && (
             <View style={styles.scannedBadge}>
-              <Text style={styles.scannedBadgeText}>Processing…</Text>
+              <Text style={styles.scannedBadgeText}>{t("processing")}</Text>
             </View>
           )}
 
@@ -155,7 +158,7 @@ export default function ScanScreen() {
             >
               <Icon name="sparkles" size={16} color="#F59E0B" />
               <Text style={styles.proPromptText}>
-                Pro Feature • Upgrade to unlock QR box scanning
+                {t("qrProNote")}
               </Text>
             </Pressable>
           )}
@@ -220,6 +223,7 @@ const styles = StyleSheet.create({
     width: "100%",
   },
   overlayTitle: {
+    flexShrink: 1,
     fontSize: 20,
     fontWeight: "800",
     color: "#FFFFFF",

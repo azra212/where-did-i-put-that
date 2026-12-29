@@ -1,3 +1,4 @@
+import { useI18n } from "@/lib/i18n/provider";
 import { Tabs, useRouter, usePathname } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import React from "react";
@@ -13,6 +14,7 @@ const AdBanner = isLocalBeta
   : (require("@/components/AdBanner") as typeof import("@/components/AdBanner")).default;
 
 export default function TabLayout() {
+  const { t } = useI18n();
   const colorScheme = useColorScheme();
   const router = useRouter();
   const pathname = usePathname();
@@ -56,7 +58,7 @@ export default function TabLayout() {
         <Tabs.Screen
           name="index"
           options={{
-            title: "Items",
+            title: t("items"),
             tabBarIcon: ({ focused }) => (
               <Ionicons
                 name={focused ? "cube" : "cube-outline"}
@@ -70,7 +72,7 @@ export default function TabLayout() {
         <Tabs.Screen
           name="locations"
           options={{
-            title: "Locations",
+            title: t("locations"),
             tabBarIcon: ({ focused }) => (
               <Ionicons
                 name={focused ? "folder-open" : "folder-outline"}
@@ -84,7 +86,7 @@ export default function TabLayout() {
         <Tabs.Screen
           name="scan"
           options={{
-            title: "Scan QR",
+            title: t("scanQr"),
             tabBarIcon: ({ focused }) => (
               <Ionicons
                 name={focused ? "qr-code" : "qr-code-outline"}
@@ -98,7 +100,7 @@ export default function TabLayout() {
         <Tabs.Screen
           name="settings"
           options={{
-            title: "Settings",
+            title: t("settings"),
             tabBarIcon: ({ focused }) => (
               <Ionicons
                 name={focused ? "settings" : "settings-outline"}
@@ -121,6 +123,8 @@ export default function TabLayout() {
       {/* Floating Add Item action when on Home */}
       {isHome && (
         <TouchableOpacity
+          accessibilityRole="button"
+          accessibilityLabel={t("addItem")}
           onPress={() => {
             haptics.selection();
             router.push("/add-item");

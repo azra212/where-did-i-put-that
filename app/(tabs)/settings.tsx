@@ -1,13 +1,14 @@
+import LanguageOptions from "@/components/LanguageOptions";
+import { errorMessage, languageNames, type MessageKey } from "@/lib/i18n";
+import { useI18n } from "@/lib/i18n/provider";
 // app/(tabs)/settings.tsx
 import { isLocalBeta } from "@/lib/localBeta";
 import React, { useState } from "react";
 import {
-  Alert,
   Modal,
   Pressable,
   ScrollView,
   StyleSheet,
-  Switch,
   Text,
   TextInput,
   TouchableOpacity,
@@ -31,6 +32,7 @@ import { Colors } from "@/constants/theme";
 import { haptics } from "@/lib/haptics";
 
 export default function SettingsScreen() {
+  const { t, locale, alert } = useI18n();
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const colorScheme = useColorScheme();
@@ -55,11 +57,12 @@ export default function SettingsScreen() {
   const [joinCode, setJoinCode] = useState("");
 
   const [syncing, setSyncing] = useState(false);
+  const [languageModalVisible, setLanguageModalVisible] = useState(false);
 
   // Authentication submission
   const handleAuthSubmit = async () => {
     if (!email.trim() || !password.trim()) {
-      Alert.alert("Required", "Please enter both email and password.");
+      alert(t("required"), t("emailPasswordRequired"));
       return;
     }
     try {
@@ -72,17 +75,17 @@ export default function SettingsScreen() {
       setEmail("");
       setPassword("");
       setDisplayName("");
-    } catch (err: any) {
-      Alert.alert("Authentication Error", err.message || "Failed to authenticate.");
+    } catch (err) {
+      alert(t("authError"), t(authMessageKey(err, "authFailed")));
     }
   };
 
   // Cloud sync trigger
   const handleSyncNow = async () => {
     if (!user) {
-      Alert.alert("Sign In Required", "Sign in with an account to sync your inventory to the cloud.", [
-        { text: "Sign In", onPress: () => setAuthModalVisible(true) },
-        { text: "Cancel", style: "cancel" },
+      alert(t("signInRequired"), t("signInForSync"), [
+        { text: t("signIn"), onPress: () => setAuthModalVisible(true) },
+        { text: t("cancel"), style: "cancel" },
       ]);
       return;
     }
@@ -93,9 +96,9 @@ export default function SettingsScreen() {
         scope: "personal",
         householdId: profile?.householdId,
       });
-      Alert.alert("Sync Finished", `Uploaded ${res.pushed} records, downloaded ${res.pulled} records.`);
-    } catch (e: any) {
-      Alert.alert("Sync Notice", e.message || "Sync encountered an issue.");
+      alert(t("syncFinished"), t("syncSummary", { pushed: res.pushed, pulled: res.pulled }));
+    } catch (e) {
+      alert(t("syncNotice"), errorMessage(t, e, "syncFailed"));
     } finally {
       setSyncing(false);
     }
@@ -104,16 +107,16 @@ export default function SettingsScreen() {
   // Local backup export
   const handleExportBackup = async () => {
     try {
-      await exportLocalBackup();
-    } catch (err: any) {
-      Alert.alert("Export Failed", err.message || "Could not export backup.");
+      await exportLocalBackup(t);
+    } catch (err) {
+      alert(t("exportFailedTitle"), errorMessage(t, err, "exportFailed"));
     }
   };
 
   // Create household
   const handleCreateHousehold = async () => {
     if (!user) {
-      Alert.alert("Sign In Required", "Please sign in before creating a shared household.");
+      alert(t("signInRequired"), t("signInCreateHousehold"));
       return;
     }
     if (!householdName.trim()) return;
@@ -122,16 +125,16 @@ export default function SettingsScreen() {
       await createHousehold(householdName.trim(), user.uid, user.email, profile?.displayName || null);
       setHouseholdModalVisible(false);
       setHouseholdName("");
-      Alert.alert("Household Created", `Created "${householdName.trim()}". You can now invite up to 4 other members.`);
-    } catch (err: any) {
-      Alert.alert("Error", err.message || "Could not create household.");
+      alert(t("householdCreated"), t("householdCreatedMessage", { name: householdName.trim() }));
+    } catch (err) {
+      alert(t("error"), errorMessage(t, err, "createHouseholdFailed"));
     }
   };
 
   // Generate invitation code
   const handleGenerateInvite = async () => {
     if (!user || !profile?.householdId) {
-      Alert.alert("Error", "You are not an active member of any household.");
+      alert(t("error"), t("noHouseholdMembership"));
       return;
     }
 
@@ -151,15 +154,15 @@ export default function SettingsScreen() {
       );
       setGeneratedInviteCode(invite.code);
       setInviteModalVisible(true);
-    } catch (err: any) {
-      Alert.alert("Invitation Notice", err.message || "Could not generate invitation.");
+    } catch (err) {
+      alert(t("inviteNotice"), errorMessage(t, err, "inviteFailed"));
     }
   };
 
   // Join household
   const handleJoinHousehold = async () => {
     if (!user) {
-      Alert.alert("Sign In Required", "Please sign in before joining a shared household.");
+      alert(t("signInRequired"), t("signInJoinHousehold"));
       return;
     }
     if (!joinCode.trim()) return;
@@ -168,28 +171,28 @@ export default function SettingsScreen() {
       await acceptInvitation(joinCode.trim(), user.uid, user.email, profile?.displayName || null);
       setJoinModalVisible(false);
       setJoinCode("");
-      Alert.alert("Welcome!", "You have joined the shared household inventory.");
-    } catch (err: any) {
-      Alert.alert("Join Failed", err.message || "Invalid or expired invitation code.");
+      alert(t("welcome"), t("joinedHousehold"));
+    } catch (err) {
+      alert(t("joinFailed"), errorMessage(t, err, "invalidInvite"));
     }
   };
 
   // Delete account confirmation
   const confirmDeleteAccount = () => {
-    Alert.alert(
-      "Delete Account?",
-      "This will permanently delete your user account and personal cloud data. Local SQLite items on this device will be kept.",
+    alert(
+      t("deleteAccountQuestion"),
+      t("deleteAccountMessage"),
       [
-        { text: "Cancel", style: "cancel" },
+        { text: t("cancel"), style: "cancel" },
         {
-          text: "Delete Account",
+          text: t("deleteAccount"),
           style: "destructive",
           onPress: async () => {
             try {
               await deleteAccount();
-              Alert.alert("Account Deleted", "Your account has been deleted.");
-            } catch (e: any) {
-              Alert.alert("Notice", e.message || "Failed to delete account.");
+              alert(t("accountDeleted"), t("accountDeletedMessage"));
+            } catch (e) {
+              alert(t("notice"), t(authMessageKey(e, "deleteAccountFailed")));
             }
           },
         },
@@ -210,9 +213,9 @@ export default function SettingsScreen() {
           },
         ]}
       >
-        <Text style={[styles.headerTitle, { color: theme.textPrimary }]}>Settings</Text>
+        <Text style={[styles.headerTitle, { color: theme.textPrimary }]}>{t("settings")}</Text>
         <Text style={[styles.headerSubtitle, { color: theme.textSecondary }]}>
-          {isLocalBeta ? "Local inventory and backups" : "Monetization, cloud sync, households & backups"}
+          {isLocalBeta ? t("localInventory") : t("settingsSummary")}
         </Text>
       </View>
 
@@ -222,10 +225,30 @@ export default function SettingsScreen() {
           { paddingBottom: 110 + insets.bottom },
         ]}
       >
+        <View style={[styles.card, { backgroundColor: theme.card, borderColor: theme.border }]}>
+          <TouchableOpacity
+            accessibilityRole="button"
+            accessibilityLabel={`${t("language")}, ${languageNames[locale]}`}
+            onPress={() => setLanguageModalVisible(true)}
+            style={styles.rowActionable}
+          >
+            <View style={styles.rowIcon}>
+              <Icon name="language-outline" size={20} color={theme.brandPrimary} />
+            </View>
+            <View style={styles.rowContent}>
+              <Text style={[styles.rowTitle, { color: theme.textPrimary }]}>{t("language")}</Text>
+              <Text accessibilityLanguage={locale} style={[styles.rowSubtitle, { color: theme.textSecondary }]}>
+                {languageNames[locale]}
+              </Text>
+            </View>
+            <Icon name="chevron-forward" size={18} color={theme.textMuted} />
+          </TouchableOpacity>
+        </View>
+
         {isLocalBeta ? (
           <View style={[styles.card, { backgroundColor: theme.card, borderColor: theme.border }]}>
             <Text style={[styles.cardBodyText, { color: theme.textSecondary }]}>
-              Local beta. Inventory stays on this device. Accounts, cloud sync, Household sharing, and AI are unavailable in this build.
+              {t("localBetaNotice")}
             </Text>
           </View>
         ) : (
@@ -234,13 +257,13 @@ export default function SettingsScreen() {
           <View style={[styles.membershipCard, { backgroundColor: theme.card, borderColor: theme.brandPrimary }]}>
             <View style={styles.tierHeader}>
               <View>
-                <Text style={[styles.tierLabel, { color: theme.textMuted }]}>CURRENT PLAN</Text>
+                <Text style={[styles.tierLabel, { color: theme.textMuted }]}>{t("currentPlan")}</Text>
                 <Text style={[styles.tierTitle, { color: theme.textPrimary }]}>
                   {tier === "pro"
                     ? "Where Is It? Pro"
                     : tier === "ad_free_lifetime"
-                    ? "Ad-Free Lifetime"
-                    : "Where Is It? Free"}
+                    ? t("adFreeLifetime")
+                    : t("freeBrand")}
                 </Text>
               </View>
               <View
@@ -251,24 +274,24 @@ export default function SettingsScreen() {
                 ]}
               >
                 <Text style={[styles.tierBadgeText, { color: theme.brandPrimary }]}>
-                  {tier === "pro" ? "ACTIVE" : tier === "ad_free_lifetime" ? "PURCHASED" : "STANDARD"}
+                  {tier === "pro" ? t("planActive") : tier === "ad_free_lifetime" ? t("planPurchased") : t("planStandard")}
                 </Text>
               </View>
             </View>
 
             <Text style={[styles.tierDesc, { color: theme.textSecondary }]}>
               {tier === "pro"
-                ? "All features unlocked: no ads, cloud sync, box QR codes, AI item recognition, shared household (up to 5 members)."
+                ? t("proPlanSummary")
                 : tier === "ad_free_lifetime"
-                ? "Permanent ad removal active. Upgrade to Pro for cloud sync and QR labels."
-                : "Standard local inventory with bottom banner ads. Upgrade to remove ads or unlock Pro."}
+                ? t("adFreePlanSummary")
+                : t("freePlanSummary")}
             </Text>
 
             {isPro && (
               <View style={styles.quotaRow}>
                 <Icon name="sparkles" size={16} color="#4F8A8B" />
                 <Text style={styles.quotaText}>
-                  AI Recognition Quota: {aiQuotaRemaining} / {aiQuotaLimit} requests remaining this billing period
+                  {t("aiQuota", { remaining: aiQuotaRemaining, limit: aiQuotaLimit })}
                 </Text>
               </View>
             )}
@@ -281,7 +304,7 @@ export default function SettingsScreen() {
                 >
                   <Icon name="star" size={16} color="#FFFFFF" />
                   <Text style={styles.upgradeButtonText}>
-                    {tier === "free" ? "Upgrade to Pro ($3.99/mo)" : "Get Pro ($3.99/mo)"}
+                    {tier === "free" ? t("upgradeToPro") : t("getPro")}
                   </Text>
                 </TouchableOpacity>
               )}
@@ -289,30 +312,30 @@ export default function SettingsScreen() {
               <TouchableOpacity
                 onPress={async () => {
                   await restorePurchases();
-                  Alert.alert("Purchases Restored", "Checked store status and restored any existing purchases.");
+                  alert(t("purchasesRestored"), t("purchasesRestoredMessage"));
                 }}
                 style={styles.restoreButton}
               >
-                <Text style={styles.restoreButtonText}>Restore Purchases</Text>
+                <Text style={styles.restoreButtonText}>{t("restorePurchases")}</Text>
               </TouchableOpacity>
             </View>
           </View>
 
           {/* Cloud Synchronization Section */}
-          <Text style={[styles.sectionHeader, { color: theme.textSecondary }]}>CLOUD SYNCHRONIZATION</Text>
+          <Text style={[styles.sectionHeader, { color: theme.textSecondary }]}>{t("cloudSyncHeading")}</Text>
           <View style={[styles.card, { backgroundColor: theme.card, borderColor: theme.border }]}>
             <View style={styles.row}>
               <View style={styles.rowIcon}>
                 <Icon name="cloud-upload-outline" size={20} color={theme.brandPrimary} />
               </View>
               <View style={styles.rowContent}>
-                <Text style={[styles.rowTitle, { color: theme.textPrimary }]}>Cloud Inventory Backup</Text>
+                <Text style={[styles.rowTitle, { color: theme.textPrimary }]}>{t("cloudBackup")}</Text>
                 <Text style={[styles.rowSubtitle, { color: theme.textSecondary }]}>
                   {isPro
                     ? user
-                      ? "Automatic synchronization active"
-                      : "Sign in to enable cross-device sync"
-                    : "Requires Where Is It? Pro subscription"}
+                      ? t("automaticSync")
+                      : t("signInForDeviceSync")
+                    : t("proSubscriptionNeeded")}
                 </Text>
               </View>
               <TouchableOpacity
@@ -325,14 +348,14 @@ export default function SettingsScreen() {
                 ]}
               >
                 <Text style={styles.smallButtonText}>
-                  {syncing ? "Syncing…" : "Sync Now"}
+                  {syncing ? t("syncing") : t("syncNow")}
                 </Text>
               </TouchableOpacity>
             </View>
           </View>
 
           {/* Shared Household Section */}
-          <Text style={[styles.sectionHeader, { color: theme.textSecondary }]}>SHARED HOUSEHOLD</Text>
+          <Text style={[styles.sectionHeader, { color: theme.textSecondary }]}>{t("sharedHouseholdHeading")}</Text>
           <View style={[styles.card, { backgroundColor: theme.card, borderColor: theme.border }]}>
             {profile?.householdId ? (
               <View>
@@ -341,9 +364,9 @@ export default function SettingsScreen() {
                     <Icon name="people-outline" size={20} color={theme.brandPrimary} />
                   </View>
                   <View style={styles.rowContent}>
-                    <Text style={[styles.rowTitle, { color: theme.textPrimary }]}>Household Inventory</Text>
+                    <Text style={[styles.rowTitle, { color: theme.textPrimary }]}>{t("householdInventory")}</Text>
                     <Text style={[styles.rowSubtitle, { color: theme.textSecondary }]}>
-                      Role: {profile.householdRole === "owner" ? "Owner (Admin)" : "Member"}
+                      {t("householdRole", { role: t(profile.householdRole === "owner" ? "householdOwner" : "householdMember") })}
                     </Text>
                   </View>
                   {profile.householdRole === "owner" && (
@@ -351,7 +374,7 @@ export default function SettingsScreen() {
                       onPress={handleGenerateInvite}
                       style={[styles.smallButton, { backgroundColor: theme.brandPrimary }]}
                     >
-                      <Text style={styles.smallButtonText}>Invite</Text>
+                      <Text style={styles.smallButtonText}>{t("invite")}</Text>
                     </TouchableOpacity>
                   )}
                 </View>
@@ -359,15 +382,15 @@ export default function SettingsScreen() {
             ) : (
               <View>
                 <Text style={[styles.cardBodyText, { color: theme.textSecondary }]}>
-                  Share your inventory with up to 5 family members or roommates under one Where Is It? Pro subscription.
+                  {t("householdSummary")}
                 </Text>
                 <View style={styles.actionButtonGroup}>
                   <TouchableOpacity
                     onPress={() => {
                       if (!isPro) {
-                        Alert.alert("Pro Required", "Household sharing requires an active Where Is It? Pro subscription.", [
-                          { text: "View Plans", onPress: () => router.push("/paywall") },
-                          { text: "Cancel", style: "cancel" },
+                        alert(t("proRequired"), t("householdProRequired"), [
+                          { text: t("viewPlans"), onPress: () => router.push("/paywall") },
+                          { text: t("cancel"), style: "cancel" },
                         ]);
                         return;
                       }
@@ -376,7 +399,7 @@ export default function SettingsScreen() {
                     style={[styles.actionButton, { backgroundColor: theme.surface, borderColor: theme.border }]}
                   >
                     <Icon name="home-outline" size={16} color={theme.brandPrimary} />
-                    <Text style={[styles.actionButtonText, { color: theme.brandPrimary }]}>Create Household</Text>
+                    <Text style={[styles.actionButtonText, { color: theme.brandPrimary }]}>{t("createHousehold")}</Text>
                   </TouchableOpacity>
 
                   <TouchableOpacity
@@ -384,7 +407,7 @@ export default function SettingsScreen() {
                     style={[styles.actionButton, { backgroundColor: theme.surface, borderColor: theme.border }]}
                   >
                     <Icon name="enter-outline" size={16} color={theme.brandPrimary} />
-                    <Text style={[styles.actionButtonText, { color: theme.brandPrimary }]}>Join with Code</Text>
+                    <Text style={[styles.actionButtonText, { color: theme.brandPrimary }]}>{t("joinWithCode")}</Text>
                   </TouchableOpacity>
                 </View>
               </View>
@@ -395,16 +418,16 @@ export default function SettingsScreen() {
         )}
 
         {/* Local Backup & Restore */}
-        <Text style={[styles.sectionHeader, { color: theme.textSecondary }]}>BACKUP, EXPORT & RESTORE</Text>
+        <Text style={[styles.sectionHeader, { color: theme.textSecondary }]}>{t("backupsHeading")}</Text>
         <View style={[styles.card, { backgroundColor: theme.card, borderColor: theme.border }]}>
           <TouchableOpacity onPress={handleExportBackup} style={styles.rowActionable}>
             <View style={styles.rowIcon}>
               <Icon name="download-outline" size={20} color={theme.brandPrimary} />
             </View>
             <View style={styles.rowContent}>
-              <Text style={[styles.rowTitle, { color: theme.textPrimary }]}>Export Portable Backup</Text>
+              <Text style={[styles.rowTitle, { color: theme.textPrimary }]}>{t("exportPortableBackup")}</Text>
               <Text style={[styles.rowSubtitle, { color: theme.textSecondary }]}>
-                Save Personal inventory & photos to a JSON file
+                {t("exportPortableBackupHint")}
               </Text>
             </View>
             <Icon name="chevron-forward" size={18} color={theme.textMuted} />
@@ -420,9 +443,9 @@ export default function SettingsScreen() {
               <Icon name="refresh-outline" size={20} color={theme.brandPrimary} />
             </View>
             <View style={styles.rowContent}>
-              <Text style={[styles.rowTitle, { color: theme.textPrimary }]}>Restore from Backup</Text>
+              <Text style={[styles.rowTitle, { color: theme.textPrimary }]}>{t("restoreBackup")}</Text>
               <Text style={[styles.rowSubtitle, { color: theme.textSecondary }]}>
-                Import and recover an existing inventory archive
+                {t("restoreBackupHint")}
               </Text>
             </View>
             <Icon name="chevron-forward" size={18} color={theme.textMuted} />
@@ -432,7 +455,7 @@ export default function SettingsScreen() {
         {!isLocalBeta && (
           <>
           {/* Account Profile & Security */}
-          <Text style={[styles.sectionHeader, { color: theme.textSecondary }]}>ACCOUNT & IDENTITY</Text>
+          <Text style={[styles.sectionHeader, { color: theme.textSecondary }]}>{t("accountHeading")}</Text>
           <View style={[styles.card, { backgroundColor: theme.card, borderColor: theme.border }]}>
             {user ? (
               <View>
@@ -441,11 +464,11 @@ export default function SettingsScreen() {
                     <Icon name="person-circle-outline" size={24} color={theme.brandPrimary} />
                   </View>
                   <View style={styles.rowContent}>
-                    <Text style={[styles.rowTitle, { color: theme.textPrimary }]}>{user.email || "Authenticated User"}</Text>
+                    <Text style={[styles.rowTitle, { color: theme.textPrimary }]}>{user.email || t("authenticatedUser")}</Text>
                     <Text style={[styles.rowSubtitle, { color: theme.textSecondary }]}>UID: {user.uid.slice(0, 12)}…</Text>
                   </View>
                   <TouchableOpacity onPress={signOut} style={[styles.smallButtonOutline, { borderColor: theme.border }]}>
-                    <Text style={[styles.smallButtonOutlineText, { color: theme.textSecondary }]}>Sign Out</Text>
+                    <Text style={[styles.smallButtonOutlineText, { color: theme.textSecondary }]}>{t("signOut")}</Text>
                   </TouchableOpacity>
                 </View>
 
@@ -456,20 +479,20 @@ export default function SettingsScreen() {
                   style={styles.dangerRow}
                 >
                   <Icon name="trash-outline" size={18} color={theme.danger} />
-                  <Text style={[styles.dangerText, { color: theme.danger }]}>Delete Cloud Account</Text>
+                  <Text style={[styles.dangerText, { color: theme.danger }]}>{t("deleteCloudAccount")}</Text>
                 </TouchableOpacity>
               </View>
             ) : (
               <View>
                 <Text style={[styles.cardBodyText, { color: theme.textSecondary }]}>
-                  You are currently using Where Is It? offline without an account. Sign in to link cloud sync and shared households.
+                  {t("signedOutHint")}
                 </Text>
                 <TouchableOpacity
                   onPress={() => setAuthModalVisible(true)}
                   style={[styles.signInButton, { backgroundColor: theme.brandPrimary }]}
                 >
                   <Icon name="log-in-outline" size={18} color="#FFFFFF" />
-                  <Text style={styles.signInButtonText}>Sign In / Create Account</Text>
+                  <Text style={styles.signInButtonText}>{t("signInOrCreate")}</Text>
                 </TouchableOpacity>
               </View>
             )}
@@ -481,12 +504,37 @@ export default function SettingsScreen() {
         {/* App Info & Legal */}
         <View style={styles.footer}>
           <Text style={styles.footerBrand}>Where Is It? v1.0.0</Text>
-          <Text style={styles.footerTagline}>Put it away. Find it again.</Text>
+          <Text style={styles.footerTagline}>{t("tagline")}</Text>
           <Text style={styles.footerDisclaimers}>
-            Privacy by Design • Photographs and inventory data remain personal.
+            {t("privacyNote")}
           </Text>
         </View>
       </ScrollView>
+
+      <Modal
+        visible={languageModalVisible}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setLanguageModalVisible(false)}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={[styles.modalContent, { backgroundColor: theme.card }]}>
+            <View style={styles.modalHeader}>
+              <Text accessibilityRole="header" style={[styles.modalTitle, { color: theme.textPrimary }]}>
+                {t("language")}
+              </Text>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={t("close")}
+                onPress={() => setLanguageModalVisible(false)}
+              >
+                <Icon name="close" size={24} color={theme.textMuted} />
+              </Pressable>
+            </View>
+            <LanguageOptions selected={locale} theme={theme} onSelected={() => setLanguageModalVisible(false)} />
+          </View>
+        </View>
+      </Modal>
 
       {/* Auth Modal */}
       <Modal
@@ -499,28 +547,30 @@ export default function SettingsScreen() {
           <View style={styles.modalContent}>
             <View style={styles.modalHeader}>
               <Text style={styles.modalTitle}>
-                {isSignUp ? "Create Where Is It? Account" : "Sign In"}
+                {isSignUp ? t("createAccount") : t("signIn")}
               </Text>
-              <Pressable onPress={() => setAuthModalVisible(false)}>
+              <Pressable onPress={() => setAuthModalVisible(false)} accessibilityRole="button" accessibilityLabel={t("close")}>
                 <Icon name="close" size={24} color="#64748B" />
               </Pressable>
             </View>
 
             {isSignUp && (
               <>
-                <Text style={styles.inputLabel}>Name (optional)</Text>
+                <Text style={styles.inputLabel}>{t("optionalName")}</Text>
                 <TextInput
+                  accessibilityLabel={t("optionalName")}
                   value={displayName}
                   onChangeText={setDisplayName}
-                  placeholder="Your Name"
+                  placeholder={t("yourName")}
                   placeholderTextColor="#94A3B8"
                   style={styles.modalInput}
                 />
               </>
             )}
 
-            <Text style={styles.inputLabel}>Email Address</Text>
+            <Text style={styles.inputLabel}>{t("emailAddress")}</Text>
             <TextInput
+              accessibilityLabel={t("emailAddress")}
               value={email}
               onChangeText={setEmail}
               keyboardType="email-address"
@@ -530,8 +580,9 @@ export default function SettingsScreen() {
               style={styles.modalInput}
             />
 
-            <Text style={styles.inputLabel}>Password</Text>
+            <Text style={styles.inputLabel}>{t("password")}</Text>
             <TextInput
+              accessibilityLabel={t("password")}
               value={password}
               onChangeText={setPassword}
               secureTextEntry
@@ -542,7 +593,7 @@ export default function SettingsScreen() {
 
             <TouchableOpacity onPress={handleAuthSubmit} style={styles.submitModalButton}>
               <Text style={styles.submitModalButtonText}>
-                {isSignUp ? "Sign Up" : "Sign In"}
+                {isSignUp ? t("signUp") : t("signIn")}
               </Text>
             </TouchableOpacity>
 
@@ -552,8 +603,8 @@ export default function SettingsScreen() {
             >
               <Text style={styles.switchAuthText}>
                 {isSignUp
-                  ? "Already have an account? Sign In"
-                  : "Don't have an account? Sign Up"}
+                  ? t("alreadyHaveAccount")
+                  : t("needAccount")}
               </Text>
             </Pressable>
           </View>
@@ -570,17 +621,18 @@ export default function SettingsScreen() {
         <View style={styles.modalOverlay}>
           <View style={styles.modalContent}>
             <View style={styles.modalHeader}>
-              <Text style={styles.modalTitle}>Create Shared Household</Text>
-              <Pressable onPress={() => setHouseholdModalVisible(false)}>
+              <Text style={styles.modalTitle}>{t("createSharedHousehold")}</Text>
+              <Pressable onPress={() => setHouseholdModalVisible(false)} accessibilityRole="button" accessibilityLabel={t("close")}>
                 <Icon name="close" size={24} color="#64748B" />
               </Pressable>
             </View>
 
-            <Text style={styles.inputLabel}>Household Name</Text>
+            <Text style={styles.inputLabel}>{t("householdName")}</Text>
             <TextInput
+              accessibilityLabel={t("householdName")}
               value={householdName}
               onChangeText={setHouseholdName}
-              placeholder="e.g. Miller Family, 42 Elm St"
+              placeholder={t("householdExample")}
               placeholderTextColor="#94A3B8"
               style={styles.modalInput}
             />
@@ -593,7 +645,7 @@ export default function SettingsScreen() {
                 !householdName.trim() && styles.smallButtonDisabled,
               ]}
             >
-              <Text style={styles.submitModalButtonText}>Create Household</Text>
+              <Text style={styles.submitModalButtonText}>{t("createHousehold")}</Text>
             </TouchableOpacity>
           </View>
         </View>
@@ -609,9 +661,9 @@ export default function SettingsScreen() {
         <View style={styles.modalOverlay}>
           <View style={[styles.modalContent, { alignItems: "center" }]}>
             <Icon name="mail-outline" size={44} color="#4F8A8B" />
-            <Text style={styles.modalTitle}>Household Invite Code</Text>
+            <Text style={styles.modalTitle}>{t("householdInviteCode")}</Text>
             <Text style={styles.inviteExplain}>
-              Give this code to a household member. Valid for 48 hours.
+              {t("householdInviteHint")}
             </Text>
 
             <View style={styles.codeContainer}>
@@ -622,7 +674,7 @@ export default function SettingsScreen() {
               onPress={() => setInviteModalVisible(false)}
               style={[styles.submitModalButton, { width: "100%", marginTop: 16 }]}
             >
-              <Text style={styles.submitModalButtonText}>Done</Text>
+              <Text style={styles.submitModalButtonText}>{t("done")}</Text>
             </TouchableOpacity>
           </View>
         </View>
@@ -638,14 +690,15 @@ export default function SettingsScreen() {
         <View style={styles.modalOverlay}>
           <View style={styles.modalContent}>
             <View style={styles.modalHeader}>
-              <Text style={styles.modalTitle}>Join Shared Household</Text>
-              <Pressable onPress={() => setJoinModalVisible(false)}>
+              <Text style={styles.modalTitle}>{t("joinSharedHousehold")}</Text>
+              <Pressable onPress={() => setJoinModalVisible(false)} accessibilityRole="button" accessibilityLabel={t("close")}>
                 <Icon name="close" size={24} color="#64748B" />
               </Pressable>
             </View>
 
-            <Text style={styles.inputLabel}>6-Character Invite Code</Text>
+            <Text style={styles.inputLabel}>{t("inviteCodeLabel")}</Text>
             <TextInput
+              accessibilityLabel={t("inviteCodeLabel")}
               value={joinCode}
               onChangeText={setJoinCode}
               autoCapitalize="characters"
@@ -663,13 +716,32 @@ export default function SettingsScreen() {
                 !joinCode.trim() && styles.smallButtonDisabled,
               ]}
             >
-              <Text style={styles.submitModalButtonText}>Join Household</Text>
+              <Text style={styles.submitModalButtonText}>{t("joinHousehold")}</Text>
             </TouchableOpacity>
           </View>
         </View>
       </Modal>
     </View>
   );
+}
+
+const authMessages: Partial<Record<string, MessageKey>> = {
+  "auth/invalid-email": "authInvalidEmail",
+  "auth/invalid-credential": "authInvalidCredentials",
+  "auth/wrong-password": "authInvalidCredentials",
+  "auth/user-not-found": "authInvalidCredentials",
+  "auth/email-already-in-use": "authEmailInUse",
+  "auth/weak-password": "authWeakPassword",
+  "auth/network-request-failed": "authNetwork",
+  "auth/too-many-requests": "authTooManyRequests",
+  "auth/requires-recent-login": "authRecentLogin",
+};
+
+function authMessageKey(error: unknown, fallback: MessageKey): MessageKey {
+  if (typeof error === "object" && error !== null && "code" in error && typeof error.code === "string") {
+    return authMessages[error.code] ?? fallback;
+  }
+  return fallback;
 }
 
 const styles = StyleSheet.create({
@@ -782,6 +854,7 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   upgradeButtonText: {
+    flexShrink: 1,
     color: "#FFFFFF",
     fontSize: 13,
     fontWeight: "700",
@@ -911,6 +984,7 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   actionButtonText: {
+    flexShrink: 1,
     color: "#4F8A8B",
     fontSize: 13,
     fontWeight: "700",

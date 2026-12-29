@@ -1,3 +1,5 @@
+import type { MessageKey } from "@/lib/i18n";
+import { useI18n } from "@/lib/i18n/provider";
 // components/EmptyState.tsx
 import React from "react";
 import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
@@ -23,9 +25,9 @@ const DEFAULT_CONFIGS: Record<
   EmptyStateType,
   {
     icon: string;
-    title: string;
-    subtitle: string;
-    actionLabel?: string;
+    title: MessageKey;
+    subtitle: MessageKey;
+    actionLabel: MessageKey;
     iconColor: string;
     badgeBg: string;
     badgeBgDark: string;
@@ -33,36 +35,36 @@ const DEFAULT_CONFIGS: Record<
 > = {
   items: {
     icon: "cube-outline",
-    title: "No items stored yet",
-    subtitle: "Put it away. Find it again! Tap below to catalog your first item.",
-    actionLabel: "+ Add Your First Item",
+    title: "emptyItems",
+    subtitle: "emptyItemsHint",
+    actionLabel: "firstItem",
     iconColor: "#4F8A8B",
     badgeBg: "#EBF3F3",
     badgeBgDark: "#1B2F30",
   },
   search: {
     icon: "search-outline",
-    title: "No matching items found",
-    subtitle: "We couldn't find anything matching your search. Try different keywords or check spelling.",
-    actionLabel: "Clear Search",
+    title: "emptySearch",
+    subtitle: "emptySearchHint",
+    actionLabel: "clearSearch",
     iconColor: "#3B82F6",
     badgeBg: "#EFF6FF",
     badgeBgDark: "#172740",
   },
   favorites: {
     icon: "star-outline",
-    title: "No starred favorites yet",
-    subtitle: "Star the items you reach for most often to access them in one tap here.",
-    actionLabel: "Browse All Items",
+    title: "emptyFavorites",
+    subtitle: "emptyFavoritesHint",
+    actionLabel: "browseAll",
     iconColor: "#F59E0B",
     badgeBg: "#FEF3C7",
     badgeBgDark: "#3A2808",
   },
   location: {
     icon: "folder-open-outline",
-    title: "This location is empty",
-    subtitle: "No items or sub-containers have been placed here yet.",
-    actionLabel: "+ Add Item Here",
+    title: "emptyContainer",
+    subtitle: "emptyContainerHint",
+    actionLabel: "addHereAction",
     iconColor: "#10B981",
     badgeBg: "#ECFDF5",
     badgeBgDark: "#0B2D21",
@@ -79,6 +81,7 @@ export default function EmptyState({
   secondaryActionLabel,
   onSecondaryAction,
 }: EmptyStateProps) {
+  const { t } = useI18n();
   const colorScheme = useColorScheme();
   const isDark = colorScheme === "dark";
   const theme = isDark ? Colors.dark : Colors.light;
@@ -88,11 +91,11 @@ export default function EmptyState({
   const displayTitle =
     title ||
     (type === "search" && searchQuery
-      ? `No items found for "${searchQuery}"`
-      : config.title);
+      ? t("emptySearchQuery", { query: searchQuery })
+      : t(config.title));
 
-  const displaySubtitle = subtitle || config.subtitle;
-  const displayAction = actionLabel !== undefined ? actionLabel : config.actionLabel;
+  const displaySubtitle = subtitle ?? t(config.subtitle);
+  const displayAction = actionLabel !== undefined ? actionLabel : t(config.actionLabel);
 
   return (
     <View
@@ -121,9 +124,9 @@ export default function EmptyState({
         {displayTitle}
       </Text>
 
-      <Text style={[styles.subtitle, { color: theme.textSecondary }]}>
-        {displaySubtitle}
-      </Text>
+      {displaySubtitle ? (
+        <Text style={[styles.subtitle, { color: theme.textSecondary }]}>{displaySubtitle}</Text>
+      ) : null}
 
       {displayAction && onAction && (
         <TouchableOpacity

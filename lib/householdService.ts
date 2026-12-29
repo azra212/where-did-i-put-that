@@ -1,3 +1,4 @@
+import { LocalizedError } from "./i18n";
 // lib/householdService.ts
 import {
   collection,
@@ -116,7 +117,7 @@ export async function createInvitation(
   creatorUid: string,
 ): Promise<HouseholdInvitation> {
   if (household.members.length >= MAX_HOUSEHOLD_MEMBERS) {
-    throw new Error(`Household is already at the maximum capacity (${MAX_HOUSEHOLD_MEMBERS} members).`);
+    throw new LocalizedError("householdFull", { count: MAX_HOUSEHOLD_MEMBERS });
   }
 
   const code = generateInviteCode();
@@ -153,24 +154,24 @@ export async function acceptInvitation(
   const cleanCode = code.trim().toUpperCase();
 
   if (!isFirebaseConfigured()) {
-    throw new Error("Cloud synchronization must be configured to join a shared household.");
+    throw new LocalizedError("householdCloudNeeded");
   }
 
   const inviteRef = doc(firestore, "household_invitations", cleanCode);
   const inviteSnap = await getDoc(inviteRef);
 
   if (!inviteSnap.exists()) {
-    throw new Error("Invalid invitation code. Please check with the household owner.");
+    throw new LocalizedError("invitationInvalid");
   }
 
   const inviteData = inviteSnap.data() as HouseholdInvitation;
 
   if (inviteData.used) {
-    throw new Error("This invitation code has already been used.");
+    throw new LocalizedError("invitationUsed");
   }
 
   if (new Date(inviteData.expiresAt).getTime() < Date.now()) {
-    throw new Error("This invitation code has expired. Ask the owner for a new invite.");
+    throw new LocalizedError("invitationExpired");
   }
 
   // Fetch household
@@ -178,13 +179,13 @@ export async function acceptInvitation(
   const householdSnap = await getDoc(householdRef);
 
   if (!householdSnap.exists()) {
-    throw new Error("Household no longer exists.");
+    throw new LocalizedError("householdGone");
   }
 
   const household = householdSnap.data() as Household;
 
   if (household.members.length >= MAX_HOUSEHOLD_MEMBERS) {
-    throw new Error(`Household has reached the maximum of ${MAX_HOUSEHOLD_MEMBERS} members.`);
+    throw new LocalizedError("householdFull", { count: MAX_HOUSEHOLD_MEMBERS });
   }
 
   const alreadyMember = household.members.some((m) => m.uid === userUid);

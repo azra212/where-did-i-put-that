@@ -1,8 +1,9 @@
+import { errorMessage } from "@/lib/i18n";
+import { useI18n } from "@/lib/i18n/provider";
 // app/paywall.tsx
 import React, { useState } from "react";
 import {
   ActivityIndicator,
-  Alert,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -25,6 +26,7 @@ export default function PaywallScreen() {
 }
 
 function Paywall() {
+  const { t, alert } = useI18n();
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const colorScheme = useColorScheme();
@@ -49,20 +51,20 @@ function Paywall() {
       if (selectedPlan === "pro") {
         const success = await purchaseProMonthly();
         if (success) {
-          Alert.alert("Welcome to Where Is It? Pro!", "All premium features have been unlocked for your household.", [
-            { text: "Continue", onPress: () => router.back() },
+          alert(t("welcomePro"), t("proUnlocked"), [
+            { text: t("continue"), onPress: () => router.back() },
           ]);
         }
       } else {
         const success = await purchaseAdFreeLifetime();
         if (success) {
-          Alert.alert("Ads Permanently Removed", "Thank you for supporting Where Is It?! All banner ads are now disabled.", [
-            { text: "Continue", onPress: () => router.back() },
+          alert(t("adRemovalComplete"), t("adRemovalThankYou"), [
+            { text: t("continue"), onPress: () => router.back() },
           ]);
         }
       }
-    } catch (err: any) {
-      Alert.alert("Purchase Notice", err.message || "Purchase could not be completed.");
+    } catch (err) {
+      alert(t("purchaseNotice"), errorMessage(t, err, "purchaseFailed"));
     } finally {
       setPurchasing(false);
     }
@@ -73,14 +75,14 @@ function Paywall() {
       setPurchasing(true);
       const success = await restorePurchases();
       if (success) {
-        Alert.alert("Restored", "Your purchases and subscription status have been verified.", [
-          { text: "OK", onPress: () => router.back() },
+        alert(t("restored"), t("storeStatusVerified"), [
+          { text: t("ok"), onPress: () => router.back() },
         ]);
       } else {
-        Alert.alert("Notice", "No existing active purchases found for this account.");
+        alert(t("notice"), t("noPurchases"));
       }
-    } catch (e: any) {
-      Alert.alert("Notice", e.message || "Failed to restore purchases.");
+    } catch (e) {
+      alert(t("notice"), errorMessage(t, e, "restorePurchasesFailed"));
     } finally {
       setPurchasing(false);
     }
@@ -105,11 +107,13 @@ function Paywall() {
             router.back();
           }}
           hitSlop={12}
+          accessibilityRole="button"
+          accessibilityLabel={t("close")}
           style={styles.closeBtn}
         >
           <Icon name="close" size={24} color={theme.textPrimary} />
         </Pressable>
-        <Text style={[styles.headerTitle, { color: theme.textPrimary }]}>Upgrade Where Is It?</Text>
+        <Text style={[styles.headerTitle, { color: theme.textPrimary }]}>{t("upgradeTitle")}</Text>
         <View style={{ width: 24 }} />
       </View>
 
@@ -124,9 +128,9 @@ function Paywall() {
           <View style={[styles.heroIconBadge, { backgroundColor: theme.brandPrimaryMuted }]}>
             <Icon name="sparkles" size={28} color={theme.brandPrimary} />
           </View>
-          <Text style={[styles.heroTitle, { color: theme.textPrimary }]}>Unlock the Full Power of Where Is It?</Text>
+          <Text style={[styles.heroTitle, { color: theme.textPrimary }]}>{t("upgradeHeadline")}</Text>
           <Text style={[styles.heroSubtitle, { color: theme.textSecondary }]}>
-            Never lose track of your physical belongings again.
+            {t("upgradeMessage")}
           </Text>
         </View>
 
@@ -151,27 +155,27 @@ function Paywall() {
           <View style={styles.planCardTop}>
             <View>
               <View style={[styles.bestValueBadge, { backgroundColor: theme.brandPrimary }]}>
-                <Text style={styles.bestValueText}>RECOMMENDED</Text>
+                <Text style={styles.bestValueText}>{t("recommended")}</Text>
               </View>
               <Text style={[styles.planName, { color: theme.textPrimary }]}>Where Is It? Pro</Text>
-              <Text style={[styles.planSubname, { color: theme.textSecondary }]}>Auto-renewing subscription</Text>
+              <Text style={[styles.planSubname, { color: theme.textSecondary }]}>{t("autoRenew")}</Text>
             </View>
             <View style={{ alignItems: "flex-end" }}>
-              <Text style={[styles.planPrice, { color: theme.textPrimary }]}>$3.99</Text>
-              <Text style={[styles.planPeriod, { color: theme.textMuted }]}>per month</Text>
+              <Text style={[styles.planPrice, { color: theme.textPrimary }]}>{t("monthlyPrice")}</Text>
+              <Text style={[styles.planPeriod, { color: theme.textMuted }]}>{t("monthly")}</Text>
             </View>
           </View>
 
           <View style={[styles.divider, { backgroundColor: theme.border }]} />
 
           <View style={styles.featureList}>
-            <FeatureItem text="Everything in Free & Ad-Free" bold isDark={isDark} />
-            <FeatureItem text="Zero banner advertising" isDark={isDark} />
-            <FeatureItem text="QR-coded storage box labels & camera scanning" isDark={isDark} />
-            <FeatureItem text="Cloud sync & cross-device inventory access" isDark={isDark} />
-            <FeatureItem text="Google Gemini AI item & photo recognition" isDark={isDark} />
-            <FeatureItem text="Shared household inventory (up to 5 members)" isDark={isDark} />
-            <FeatureItem text="100 AI recognition requests per household / mo" isDark={isDark} />
+            <FeatureItem text={t("featureFreeAdFree")} bold isDark={isDark} />
+            <FeatureItem text={t("featureNoBanners")} isDark={isDark} />
+            <FeatureItem text={t("featureQr")} isDark={isDark} />
+            <FeatureItem text={t("featureSync")} isDark={isDark} />
+            <FeatureItem text={t("featureGemini")} isDark={isDark} />
+            <FeatureItem text={t("featureHousehold")} isDark={isDark} />
+            <FeatureItem text={t("featureQuota")} isDark={isDark} />
           </View>
         </Pressable>
 
@@ -194,51 +198,51 @@ function Paywall() {
         >
           <View style={styles.planCardTop}>
             <View>
-              <Text style={[styles.planName, { color: theme.textPrimary }]}>Ad-Free Lifetime</Text>
-              <Text style={[styles.planSubname, { color: theme.textSecondary }]}>One-time permanent purchase</Text>
+              <Text style={[styles.planName, { color: theme.textPrimary }]}>{t("adFreeLifetime")}</Text>
+              <Text style={[styles.planSubname, { color: theme.textSecondary }]}>{t("oneTimePurchase")}</Text>
             </View>
             <View style={{ alignItems: "flex-end" }}>
-              <Text style={[styles.planPrice, { color: theme.textPrimary }]}>$1.99</Text>
-              <Text style={[styles.planPeriod, { color: theme.textMuted }]}>one-time</Text>
+              <Text style={[styles.planPrice, { color: theme.textPrimary }]}>{t("adFreePrice")}</Text>
+              <Text style={[styles.planPeriod, { color: theme.textMuted }]}>{t("oneTime")}</Text>
             </View>
           </View>
 
           <View style={[styles.divider, { backgroundColor: theme.border }]} />
 
           <View style={styles.featureList}>
-            <FeatureItem text="All local inventory features" isDark={isDark} />
-            <FeatureItem text="Permanent bottom banner ad removal" bold isDark={isDark} />
-            <FeatureItem text="Restorable across device reinstalls" isDark={isDark} />
+            <FeatureItem text={t("featureLocal")} isDark={isDark} />
+            <FeatureItem text={t("featurePermanent")} bold isDark={isDark} />
+            <FeatureItem text={t("featureReinstall")} isDark={isDark} />
           </View>
         </Pressable>
 
         {/* Feature Comparison Matrix */}
-        <Text style={[styles.comparisonHeader, { color: theme.textSecondary }]}>FEATURE COMPARISON</Text>
+        <Text style={[styles.comparisonHeader, { color: theme.textSecondary }]}>{t("featureComparison")}</Text>
         <View style={[styles.matrixTable, { backgroundColor: theme.card, borderColor: theme.border }]}>
           <View style={[styles.matrixRowHeader, { borderBottomColor: theme.border }]}>
-            <Text style={[styles.matrixCol, { flex: 2, color: theme.textPrimary }]}>Feature</Text>
-            <Text style={[styles.matrixCol, styles.matrixColCenter, { color: theme.textSecondary }]}>Free</Text>
-            <Text style={[styles.matrixCol, styles.matrixColCenter, { color: theme.textSecondary }]}>Ad-Free</Text>
+            <Text style={[styles.matrixCol, { flex: 2, color: theme.textPrimary }]}>{t("feature")}</Text>
+            <Text style={[styles.matrixCol, styles.matrixColCenter, { color: theme.textSecondary }]}>{t("planFree")}</Text>
+            <Text style={[styles.matrixCol, styles.matrixColCenter, { color: theme.textSecondary }]}>{t("planAdFree")}</Text>
             <Text style={[styles.matrixCol, styles.matrixColCenter, { color: theme.brandPrimary }]}>Pro</Text>
           </View>
 
-          <MatrixRow title="Unlimited Local Items" free adFree pro isDark={isDark} />
-          <MatrixRow title="Hierarchical Locations" free adFree pro isDark={isDark} />
-          <MatrixRow title="Local Backup & Restore" free adFree pro isDark={isDark} />
-          <MatrixRow title="No Advertising" free={false} adFree pro isDark={isDark} />
-          <MatrixRow title="Printable QR Labels & Scan" free={false} adFree={false} pro isDark={isDark} />
-          <MatrixRow title="Cloud Sync & Multi-device" free={false} adFree={false} pro isDark={isDark} />
-          <MatrixRow title="Gemini AI Recognition" free={false} adFree={false} pro isDark={isDark} />
-          <MatrixRow title="Shared Household (5 members)" free={false} adFree={false} pro isDark={isDark} />
+          <MatrixRow title={t("unlimitedItems")} free adFree pro isDark={isDark} />
+          <MatrixRow title={t("hierarchicalLocations")} free adFree pro isDark={isDark} />
+          <MatrixRow title={t("localBackupRestore")} free adFree pro isDark={isDark} />
+          <MatrixRow title={t("noAdvertising")} free={false} adFree pro isDark={isDark} />
+          <MatrixRow title={t("printableQr")} free={false} adFree={false} pro isDark={isDark} />
+          <MatrixRow title={t("multiDeviceSync")} free={false} adFree={false} pro isDark={isDark} />
+          <MatrixRow title={t("geminiRecognition")} free={false} adFree={false} pro isDark={isDark} />
+          <MatrixRow title={t("householdMatrix")} free={false} adFree={false} pro isDark={isDark} />
         </View>
 
         {/* Disclosures & Terms */}
         <Text style={[styles.disclaimerText, { color: theme.textMuted }]}>
-          Subscription automatically renews at $3.99/month unless canceled at least 24 hours prior to the end of the current billing cycle. Manage or cancel anytime in Google Play Store / App Store account settings. One Pro subscription covers one shared household with up to 5 members total.
+          {t("subscriptionTerms")}
         </Text>
 
         <TouchableOpacity onPress={handleRestore} style={styles.restoreLink}>
-          <Text style={[styles.restoreLinkText, { color: theme.brandPrimary }]}>Restore Purchases</Text>
+          <Text style={[styles.restoreLinkText, { color: theme.brandPrimary }]}>{t("restorePurchases")}</Text>
         </TouchableOpacity>
       </ScrollView>
 
@@ -266,8 +270,8 @@ function Paywall() {
           ) : (
             <Text style={styles.ctaButtonText}>
               {selectedPlan === "pro"
-                ? "Start Pro Subscription — $3.99/mo"
-                : "Remove Ads Permanently — $1.99"}
+                ? t("startPro")
+                : t("removeAds")}
             </Text>
           )}
         </TouchableOpacity>
@@ -306,12 +310,14 @@ function MatrixRow({
   pro: boolean;
   isDark?: boolean;
 }) {
+  const { t } = useI18n();
   return (
     <View style={[styles.matrixRow, { borderBottomColor: isDark ? "#24282B" : "#F1F3F2" }]}>
       <Text style={[styles.matrixCol, { flex: 2, color: isDark ? "#F8FAFC" : "#0F172A" }]}>{title}</Text>
       <View style={[styles.matrixColCell, styles.matrixColCenter]}>
         <Icon
           name={free ? "checkmark" : "close"}
+          accessibilityLabel={t(free ? "included" : "notIncluded")}
           size={16}
           color={free ? (isDark ? "#34D399" : "#10B981") : isDark ? "#4B5563" : "#CBD5E1"}
         />
@@ -319,6 +325,7 @@ function MatrixRow({
       <View style={[styles.matrixColCell, styles.matrixColCenter]}>
         <Icon
           name={adFree ? "checkmark" : "close"}
+          accessibilityLabel={t(adFree ? "included" : "notIncluded")}
           size={16}
           color={adFree ? (isDark ? "#34D399" : "#10B981") : isDark ? "#4B5563" : "#CBD5E1"}
         />
@@ -326,6 +333,7 @@ function MatrixRow({
       <View style={[styles.matrixColCell, styles.matrixColCenter]}>
         <Icon
           name={pro ? "checkmark" : "close"}
+          accessibilityLabel={t(pro ? "included" : "notIncluded")}
           size={16}
           color={pro ? (isDark ? "#5FA1A2" : "#4F8A8B") : isDark ? "#4B5563" : "#CBD5E1"}
         />

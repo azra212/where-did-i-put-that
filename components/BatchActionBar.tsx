@@ -1,3 +1,4 @@
+import { useI18n } from "@/lib/i18n/provider";
 // components/BatchActionBar.tsx
 import React from "react";
 import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
@@ -28,6 +29,7 @@ export default function BatchActionBar({
   onSetCategory,
   onDelete,
 }: BatchActionBarProps) {
+  const { t } = useI18n();
   const insets = useSafeAreaInsets();
   const colorScheme = useColorScheme();
   const isDark = colorScheme === "dark";
@@ -50,7 +52,7 @@ export default function BatchActionBar({
       <View style={[styles.topRow, { borderBottomColor: theme.borderSubtle }]}>
         <View style={styles.countBadge}>
           <Text style={[styles.countText, { color: theme.brandPrimary }]}>
-            {selectedCount} selected
+            {t("selectedCount", { count: selectedCount })}
           </Text>
         </View>
 
@@ -68,7 +70,7 @@ export default function BatchActionBar({
             style={styles.textButton}
           >
             <Text style={[styles.textButtonLabel, { color: theme.brandPrimary }]}>
-              {isAllSelected ? "Deselect All" : "Select All"}
+              {isAllSelected ? t("deselectAll") : t("selectAll")}
             </Text>
           </TouchableOpacity>
 
@@ -77,6 +79,8 @@ export default function BatchActionBar({
               haptics.selection();
               onCancel();
             }}
+            accessibilityRole="button"
+            accessibilityLabel={t("cancel")}
             hitSlop={8}
             style={styles.cancelButton}
           >
@@ -113,7 +117,7 @@ export default function BatchActionBar({
               { color: selectedCount > 0 ? theme.textPrimary : theme.textMuted },
             ]}
           >
-            Move
+            {t("move")}
           </Text>
         </TouchableOpacity>
 
@@ -143,7 +147,7 @@ export default function BatchActionBar({
               { color: selectedCount > 0 ? theme.textPrimary : theme.textMuted },
             ]}
           >
-            Category
+            {t("category")}
           </Text>
         </TouchableOpacity>
 
@@ -173,7 +177,7 @@ export default function BatchActionBar({
               { color: selectedCount > 0 ? theme.danger : theme.textMuted },
             ]}
           >
-            Delete
+            {t("delete")}
           </Text>
         </TouchableOpacity>
       </View>

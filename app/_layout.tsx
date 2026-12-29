@@ -1,3 +1,6 @@
+import LanguageOptions from "@/components/LanguageOptions";
+import { Colors } from "@/constants/theme";
+import { I18nProvider, useI18n } from "@/lib/i18n/provider";
 import { useColorScheme } from "@/hooks/use-color-scheme";
 import { initDb } from "@/lib/db";
 import { AuthProvider } from "@/lib/authService";
@@ -11,7 +14,7 @@ import { Stack } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Alert, Button, Text, View } from "react-native";
+import { Button, ScrollView, Text, View } from "react-native";
 import Animated, { FadeIn } from "react-native-reanimated";
 import "../global.css";
 
@@ -22,23 +25,73 @@ export const unstable_settings = {
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
 export default function RootLayout() {
+  return (
+    <I18nProvider>
+      <StartupGate />
+    </I18nProvider>
+  );
+}
+
+function StartupGate() {
   const colorScheme = useColorScheme();
+  const theme = colorScheme === "dark" ? Colors.dark : Colors.light;
+  const { status, t, rereadLanguage, useTemporaryEnglish } = useI18n();
+
+  useEffect(() => {
+    SplashScreen.setOptions({ duration: 400, fade: true });
+  }, []);
+
+  useEffect(() => {
+    if (status === "choose" || status === "unavailable") {
+      void SplashScreen.hideAsync().catch(() => {});
+    }
+  }, [status]);
+
+  if (status === "loading") return null;
+  if (status === "ready") return <InventoryApp />;
+
+  return (
+    <ScrollView
+      style={{ backgroundColor: theme.background }}
+      contentContainerStyle={{ flexGrow: 1, justifyContent: "center", padding: 24, gap: 16 }}
+    >
+      {status === "choose" ? (
+        <>
+          <Text accessibilityRole="header" style={{ color: theme.textPrimary, fontSize: 26, fontWeight: "700" }}>
+            {t("chooseLanguage")}
+          </Text>
+          <Text style={{ color: theme.textSecondary, fontSize: 16 }}>{t("chooseLanguageHint")}</Text>
+          <LanguageOptions theme={theme} />
+        </>
+      ) : (
+        <>
+          <Text accessibilityRole="alert" style={{ color: theme.textPrimary, fontSize: 18 }}>
+            {t("languageReadFailed")}
+          </Text>
+          <Button title={t("retry")} onPress={() => void rereadLanguage()} />
+          <Button title={t("continueEnglish")} onPress={useTemporaryEnglish} />
+        </>
+      )}
+      <StatusBar style="auto" />
+    </ScrollView>
+  );
+}
+
+function InventoryApp() {
+  const colorScheme = useColorScheme();
+  const { locale, t, alert } = useI18n();
   const [startup, setStartup] = useState<"loading" | "ready" | "error">("loading");
+  const [hasSeparateLegacyDatabase, setHasSeparateLegacyDatabase] = useState(false);
   const showedLegacyNotice = useRef(false);
   const theme = colorScheme === "dark" ? DarkTheme : DefaultTheme;
+  const initialLocale = useRef(locale);
 
   const initialize = useCallback(async () => {
     setStartup("loading");
     try {
-      const { hasSeparateLegacyDatabase } = await initDb();
+      const result = await initDb(initialLocale.current);
+      setHasSeparateLegacyDatabase(result.hasSeparateLegacyDatabase);
       setStartup("ready");
-      if (hasSeparateLegacyDatabase && !showedLegacyNotice.current) {
-        showedLegacyNotice.current = true;
-        Alert.alert(
-          "Older inventory found",
-          "Where Is It? opened your current inventory. The older inventory file is still on this device.",
-        );
-      }
     } catch (error) {
       console.error("Database initialization failed:", error);
       setStartup("error");
@@ -47,10 +100,13 @@ export default function RootLayout() {
     }
   }, []);
 
+  useEffect(() => { void initialize(); }, [initialize]);
   useEffect(() => {
-    SplashScreen.setOptions({ duration: 400, fade: true });
-    void initialize();
-  }, [initialize]);
+    if (startup === "ready" && hasSeparateLegacyDatabase && !showedLegacyNotice.current) {
+      showedLegacyNotice.current = true;
+      alert(t("olderInventoryTitle"), t("olderInventoryMessage"));
+    }
+  }, [alert, hasSeparateLegacyDatabase, startup, t]);
 
   if (startup === "loading") return null;
   if (startup === "error") {
@@ -63,9 +119,9 @@ export default function RootLayout() {
         backgroundColor: theme.colors.background,
       }}>
         <Text accessibilityRole="alert" style={{ color: theme.colors.text, fontSize: 18 }}>
-          Couldn’t open your inventory.
+          {t("openInventoryFailed")}
         </Text>
-        <Button title="Try again" onPress={() => void initialize()} />
+        <Button title={t("retry")} onPress={() => void initialize()} />
       </View>
     );
   }

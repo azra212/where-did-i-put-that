@@ -1,3 +1,4 @@
+import { useI18n } from "@/lib/i18n/provider";
 // components/BatchCategoryModal.tsx
 import React, { useState } from "react";
 import {
@@ -10,7 +11,7 @@ import {
 } from "react-native";
 import { Ionicons as Icon } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { ITEM_CATEGORIES } from "@/lib/categories";
+import { categoryLabel, ITEM_CATEGORIES } from "@/lib/categories";
 import { useColorScheme } from "@/hooks/use-color-scheme";
 import { Colors, getCategoryStyle } from "@/constants/theme";
 import { haptics } from "@/lib/haptics";
@@ -28,6 +29,7 @@ export default function BatchCategoryModal({
   onClose,
   onConfirm,
 }: BatchCategoryModalProps) {
+  const { t } = useI18n();
   const insets = useSafeAreaInsets();
   const colorScheme = useColorScheme();
   const isDark = colorScheme === "dark";
@@ -56,15 +58,15 @@ export default function BatchCategoryModal({
         >
           {/* Header */}
           <View style={[styles.header, { borderBottomColor: theme.border }]}>
-            <View>
+            <View style={{ flex: 1 }}>
               <Text style={[styles.title, { color: theme.textPrimary }]}>
-                Assign Category ({selectedCount} {selectedCount === 1 ? "Item" : "Items"})
+                {t("assignCategory", { count: selectedCount })}
               </Text>
               <Text style={[styles.subtitle, { color: theme.textSecondary }]}>
-                Choose a category for the selected items
+                {t("chooseCategory")}
               </Text>
             </View>
-            <TouchableOpacity onPress={onClose} hitSlop={12} style={styles.closeBtn}>
+            <TouchableOpacity onPress={onClose} accessibilityRole="button" accessibilityLabel={t("close")} hitSlop={12} style={styles.closeBtn}>
               <Icon name="close" size={20} color={theme.textMuted} />
             </TouchableOpacity>
           </View>
@@ -104,9 +106,9 @@ export default function BatchCategoryModal({
                           fontWeight: isSelected ? "700" : "500",
                         },
                       ]}
-                      numberOfLines={1}
+                      numberOfLines={2}
                     >
-                      {cat.label}
+                      {categoryLabel(t, cat.label)}
                     </Text>
                   </TouchableOpacity>
                 );
@@ -123,7 +125,7 @@ export default function BatchCategoryModal({
               }}
               style={[styles.confirmBtn, { backgroundColor: theme.brandPrimary }]}
             >
-              <Text style={styles.confirmBtnText}>Apply Category</Text>
+              <Text style={styles.confirmBtnText}>{t("applyCategory")}</Text>
             </TouchableOpacity>
           </View>
         </View>

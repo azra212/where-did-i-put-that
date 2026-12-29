@@ -1,3 +1,4 @@
+import { createI18n, defaultLocale, type Locale } from "./i18n";
 // lib/itemsRepo.ts
 import { randomUUID } from "expo-crypto";
 import { getAll, getFirst, run } from "./db";
@@ -421,27 +422,28 @@ export async function restoreItem(item: Item): Promise<void> {
 /**
  * Generate duplicate name such as "Winter Jacket (Copy)" or "Winter Jacket (Copy 2)".
  */
-export function generateDuplicateName(originalName: string): string {
+export function generateDuplicateName(originalName: string, locale = defaultLocale): string {
   const trimmed = originalName.trim();
-  const match = trimmed.match(/^(.*?) \(Copy(?: (\d+))?\)$/);
+  const copy = createI18n(locale).t("copyLabel");
+  const match = trimmed.match(/^(.*?) \((?:Copy|Kopija|Kopie)(?: (\d+))?\)$/);
   if (match) {
     const base = match[1];
     const num = match[2] ? parseInt(match[2], 10) + 1 : 2;
-    return `${base} (Copy ${num})`;
+    return `${base} (${copy} ${num})`;
   }
-  return `${trimmed} (Copy)`;
+  return `${trimmed} (${copy})`;
 }
 
 /**
  * Duplicate an existing item with its metadata, location, tags, and photos.
  */
-export async function duplicateItem(sourceItemId: string): Promise<ItemWithPhotos> {
+export async function duplicateItem(sourceItemId: string, locale: Locale = defaultLocale): Promise<ItemWithPhotos> {
   const source = await getItemById(sourceItemId);
   if (!source) throw new Error("Item not found");
 
   const newId = randomUUID();
   const now = new Date().toISOString();
-  const newName = generateDuplicateName(source.name);
+  const newName = generateDuplicateName(source.name, locale);
 
   await run(
     `
