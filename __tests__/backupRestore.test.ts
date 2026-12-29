@@ -19,6 +19,7 @@ describeWithSqlite("Personal restore with on-disk SQLite and photos", () => {
   let db: DatabaseSync;
   let restore: typeof import("../lib/backupService").restoreFromBackupPayload;
   let exportBackup: typeof import("../lib/backupService").exportLocalBackup;
+  let listItemCategories: typeof import("../lib/categoriesRepo").listItemCategories;
   let photoReads: string[];
   let householdBefore: unknown;
   let personalBefore: unknown;
@@ -35,6 +36,8 @@ describeWithSqlite("Personal restore with on-disk SQLite and photos", () => {
       WHERE items.scope = ? ORDER BY photos.id`
     ).all(scope),
   });
+
+  const definitions = () => db.prepare("SELECT name FROM personal_categories ORDER BY nameKey").all();
 
   beforeEach(() => {
     if (!Sqlite) throw new Error("This regression suite requires Node SQLite.");
@@ -60,11 +63,13 @@ describeWithSqlite("Personal restore with on-disk SQLite and photos", () => {
         id TEXT PRIMARY KEY, itemId TEXT NOT NULL REFERENCES items(id) ON DELETE CASCADE, localUri TEXT NOT NULL,
         remoteUrl TEXT, isCover INTEGER, sortOrder INTEGER, createdAt TEXT, updatedAt TEXT, isDeleted INTEGER DEFAULT 0, syncedAt TEXT
       );
+      CREATE TABLE personal_categories (nameKey TEXT PRIMARY KEY NOT NULL, name TEXT NOT NULL);
+      INSERT INTO personal_categories VALUES ('camping', 'Camping'), ('office supplies', 'Office supplies');
       INSERT INTO locations (id, name, scope, householdId) VALUES
         ('h-room', 'Household room', 'household', 'household-id'), ('p-room', 'Personal room', 'personal', NULL);
-      INSERT INTO items (id, name, scope, householdId, locationId) VALUES
-        ('h-item', 'Household item', 'household', 'household-id', 'h-room'),
-        ('p-item', 'Personal item', 'personal', NULL, 'p-room');
+      INSERT INTO items (id, name, scope, householdId, locationId, category) VALUES
+        ('h-item', 'Household item', 'household', 'household-id', 'h-room', 'Shared label'),
+        ('p-item', 'Personal item', 'personal', NULL, 'p-room', 'Camping');
     `);
     const addPhoto = db.prepare("INSERT INTO photos (id, itemId, localUri) VALUES (?, ?, ?)");
     addPhoto.run("h-photo", "h-item", photoUri("shared.png"));
@@ -114,6 +119,7 @@ describeWithSqlite("Personal restore with on-disk SQLite and photos", () => {
       const backup = jest.requireActual<typeof import("../lib/backupService")>("../lib/backupService");
       restore = backup.restoreFromBackupPayload;
       exportBackup = backup.exportLocalBackup;
+      listItemCategories = jest.requireActual<typeof import("../lib/categoriesRepo")>("../lib/categoriesRepo").listItemCategories;
     });
   });
 
@@ -159,11 +165,61 @@ describeWithSqlite("Personal restore with on-disk SQLite and photos", () => {
     const uri = await exportBackup();
     const archive = JSON.parse(readFileSync(fileURLToPath(uri), "utf8")) as WhereIsItBackupPayload;
 
+    expect(archive.formatVersion).toBe(2);
+    expect(archive.personalCategories).toEqual(["Camping", "Office supplies"]);
     expect(archive.locations.map(({ id }) => id)).toEqual(["p-room"]);
     expect(archive.items.map(({ id }) => id)).toEqual(["p-item"]);
     expect(archive.photos.map(({ id }) => id)).toEqual(["p-photo"]);
     expect(archive.photoData).toEqual({ "personal.png": personalPng });
     expect(photoReads).toEqual([photoUri("personal.png")]);
+    expectHouseholdUnchanged();
+  });
+
+  it("restores an export into an empty Personal inventory, including unused definitions and photo bytes", async () => {
+    const uri = await exportBackup();
+    const payload = JSON.parse(readFileSync(fileURLToPath(uri), "utf8")) as WhereIsItBackupPayload;
+    db.exec(`
+      DELETE FROM photos WHERE id = 'p-photo';
+      DELETE FROM items WHERE scope = 'personal';
+      DELETE FROM locations WHERE scope = 'personal';
+      DELETE FROM personal_categories;
+    `);
+    unlinkSync(join(media, "personal.png"));
+
+    await expect(restore(payload, "replace")).resolves.toEqual({ restoredItems: 1, restoredLocations: 1 });
+    expect(definitions()).toEqual([{ name: "Camping" }, { name: "Office supplies" }]);
+    expect((await listItemCategories()).map(({ label }) => label)).toContain("Office supplies");
+    expect((await listItemCategories("household", "household-id")).map(({ label }) => label))
+      .toContain("Shared label");
+    expect((await listItemCategories("household", "household-id")).map(({ label }) => label))
+      .not.toContain("Office supplies");
+    expect(rows("personal").items[0]).toMatchObject({ category: "Camping", locationId: "p-room" });
+    expect(rows("personal").locations[0]).toMatchObject({ id: "p-room" });
+    const [photo] = rows("personal").photos;
+    expect(photo).toMatchObject({ id: "p-photo", itemId: "p-item" });
+    expect(readFileSync(fileURLToPath(String(photo.localUri))).toString("base64")).toBe(personalPng);
+    expectHouseholdUnchanged();
+  });
+
+  it("preserves existing definitions when replacing from a legacy archive", async () => {
+    const before = definitions();
+    await restore(archive(), "replace");
+    expect(definitions()).toEqual(before);
+    expect(rows("personal").items[0]).toMatchObject({ id: "new-item", category: "Tools" });
+    expectHouseholdUnchanged();
+  });
+
+  it("replaces definitions with a version 2 archive, including an explicitly empty choice list", async () => {
+    await restore({ ...archive(), formatVersion: 2, personalCategories: ["Seasonal"] }, "replace");
+    expect(definitions()).toEqual([{ name: "Seasonal" }]);
+    await restore({ ...archive(), formatVersion: 2, personalCategories: [] }, "replace");
+    expect(definitions()).toEqual([]);
+    expectHouseholdUnchanged();
+  });
+
+  it("merges new definitions without renaming existing choices on normalized-name conflicts", async () => {
+    await restore({ ...archive(), formatVersion: 2, personalCategories: [" camping ", "Seasonal"] }, "merge");
+    expect(definitions()).toEqual([{ name: "Camping" }, { name: "Office supplies" }, { name: "Seasonal" }]);
     expectHouseholdUnchanged();
   });
 
@@ -219,7 +275,11 @@ describeWithSqlite("Personal restore with on-disk SQLite and photos", () => {
     } else {
       failFileWrite = true;
     }
-    await expect(restore(archive(), "replace")).rejects.toThrow(`Simulated ${failure} failure`);
+    const before = definitions();
+    const payload = { ...archive(), formatVersion: 2, personalCategories: ["Seasonal"] };
+    await expect(restore(payload, "replace")).rejects.toThrow(`Simulated ${failure} failure`);
+
+    expect(definitions()).toEqual(before);
 
     expectHouseholdUnchanged();
     expect(rows("personal")).toEqual(personalBefore);

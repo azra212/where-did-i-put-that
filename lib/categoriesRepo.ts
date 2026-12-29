@@ -16,6 +16,15 @@ export function isValidInventoryName(name: string): boolean {
   return name.trim().length > 0 && name.trim().length <= MAX_INVENTORY_NAME_LENGTH;
 }
 
+export function isReservedCategoryKey(key: string): boolean {
+  return key === "all" || ITEM_CATEGORIES.some(({ label }) => inventoryNameKey(label) === key);
+}
+
+export async function listPersonalCategoryDefinitions(): Promise<string[]> {
+  const rows = await getAll<{ name: string }>("SELECT name FROM personal_categories ORDER BY nameKey;");
+  return rows.map(({ name }) => name);
+}
+
 function customCategory(label: string): ItemCategory {
   return { label, icon: "pricetag-outline" };
 }
@@ -52,7 +61,7 @@ export async function createPersonalCategory(name: string): Promise<ItemCategory
   if (!isValidInventoryName(label)) throw new Error("Invalid category name.");
 
   const key = inventoryNameKey(label);
-  if (key === "all") return null;
+  if (isReservedCategoryKey(key)) return null;
   const categories = await listItemCategories();
   if (categories.some((category) => inventoryNameKey(category.label) === key)) return null;
 

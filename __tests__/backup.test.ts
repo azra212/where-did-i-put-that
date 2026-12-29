@@ -8,6 +8,7 @@ describe("Local Backup & Restore Validation", () => {
     appName: "Where Is It?",
     appVersion: "1.0.0",
     exportedAt: "2026-01-01T12:00:00.000Z",
+    personalCategories: ["Home office", "Boards"],
     locations: [
       {
         id: "loc-1",
@@ -55,6 +56,28 @@ describe("Local Backup & Restore Validation", () => {
     expect(result.isValid).toBe(true);
     expect(result.itemCount).toBe(1);
     expect(result.locationCount).toBe(1);
+  });
+
+  test("accepts a version 1 archive without category definitions", () => {
+    expect(validateBackup({ ...validBackup, formatVersion: 1, personalCategories: undefined }).isValid).toBe(true);
+  });
+
+  test.each([
+    undefined,
+    null,
+    "Camping",
+    [""],
+    ["a".repeat(81)],
+    [42],
+    [{ name: "Camping", scope: "household" }],
+    ["TOOLS"],
+    ["All"],
+    ["Café", "  CAFE\u0301 "],
+  ])("rejects invalid Personal category definitions in format 2 (%p)", (personalCategories) => {
+    expect(validateBackup({ ...validBackup, personalCategories })).toMatchObject({
+      isValid: false,
+      error: "Backup has invalid or duplicate Personal categories",
+    });
   });
 
   test("validateBackup rejects unsupported future version", () => {

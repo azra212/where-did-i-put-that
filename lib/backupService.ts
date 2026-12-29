@@ -4,12 +4,13 @@ import * as Sharing from "expo-sharing";
 import { randomUUID } from "expo-crypto";
 import { openDatabaseAsync } from "expo-sqlite";
 import { getDb } from "./db";
+import { inventoryNameKey, isReservedCategoryKey, isValidInventoryName, listPersonalCategoryDefinitions } from "./categoriesRepo";
 import { listLocations, type Location } from "./locationsRepo";
 import { listItems, type Item } from "./itemsRepo";
 import { listAllPhotos, type ItemPhoto } from "./photosRepo";
 import { ensurePhotosDirectory, getPhotoBase64 } from "./photoService";
 
-export const BACKUP_FORMAT_VERSION = 1;
+export const BACKUP_FORMAT_VERSION = 2;
 
 export type WhereIsItBackupPayload = {
   formatVersion: number;
@@ -20,6 +21,7 @@ export type WhereIsItBackupPayload = {
   items: Item[];
   photos: ItemPhoto[];
   photoData: Record<string, string>; // filename -> base64
+  personalCategories?: string[]; // Required in format 2 and absent from format 1.
 };
 
 export type WherezitBackupPayload = WhereIsItBackupPayload;
@@ -41,7 +43,7 @@ export function validateBackup(data: any): ImportValidationResult {
     return { isValid: false, error: "Backup file is empty or not valid JSON", locationCount: 0, itemCount: 0, photoCount: 0 };
   }
 
-  if (typeof data.formatVersion !== "number" || data.formatVersion > BACKUP_FORMAT_VERSION) {
+  if (data.formatVersion !== 1 && data.formatVersion !== BACKUP_FORMAT_VERSION) {
     return {
       isValid: false,
       error: `Unsupported backup version (${data.formatVersion}). Please update Where Is It?.`,
@@ -53,6 +55,10 @@ export function validateBackup(data: any): ImportValidationResult {
 
   if (!Array.isArray(data.locations) || !Array.isArray(data.items)) {
     return { isValid: false, error: "Backup data is missing required items or locations lists", locationCount: 0, itemCount: 0, photoCount: 0 };
+  }
+
+  if (data.formatVersion === BACKUP_FORMAT_VERSION && !validCategoryDefinitions(data.personalCategories)) {
+    return { isValid: false, error: "Backup has invalid or duplicate Personal categories", locationCount: 0, itemCount: 0, photoCount: 0 };
   }
 
   // Check for malicious file paths in photo records
@@ -72,10 +78,24 @@ export function validateBackup(data: any): ImportValidationResult {
   };
 }
 
+function validCategoryDefinitions(names: unknown): names is string[] {
+  if (!Array.isArray(names)) return false;
+
+  const keys = new Set<string>();
+  for (const name of names) {
+    if (typeof name !== "string" || !isValidInventoryName(name)) return false;
+    const key = inventoryNameKey(name);
+    if (isReservedCategoryKey(key) || keys.has(key)) return false;
+    keys.add(key);
+  }
+  return true;
+}
+
 /**
  * Export Personal inventory to a portable Where Is It? JSON file and open Share sheet.
  */
 export async function exportLocalBackup(): Promise<string> {
+  const personalCategories = await listPersonalCategoryDefinitions();
   const locations = await listLocations("personal");
   const items = await listItems({ scope: "personal" });
   const itemIds = new Set(items.map(({ id }) => id));
@@ -101,6 +121,7 @@ export async function exportLocalBackup(): Promise<string> {
     appName: "Where Is It?",
     appVersion: "1.0.0",
     exportedAt: new Date().toISOString(),
+    personalCategories,
     locations,
     items,
     photos,
@@ -231,6 +252,17 @@ export async function restoreFromBackupPayload(
         "DELETE FROM locations WHERE scope = 'personal' AND id NOT IN (SELECT value FROM json_each(?))",
         [retainedLocations],
       );
+    }
+
+    if (payload.formatVersion === BACKUP_FORMAT_VERSION) {
+      if (mode === "replace") await db.runAsync("DELETE FROM personal_categories;");
+      for (const name of payload.personalCategories ?? []) {
+        await db.runAsync(
+          `INSERT INTO personal_categories (nameKey, name) VALUES (?, ?)
+           ON CONFLICT(nameKey) DO NOTHING;`,
+          [inventoryNameKey(name), name.trim()],
+        );
+      }
     }
 
     // 1. Restore Locations
