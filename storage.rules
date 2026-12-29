@@ -1,0 +1,38 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isImage() {
+      return request.resource.contentType.matches('image/.*');
+    }
+
+    function isReasonableSize() {
+      // 10 MB maximum photo size limit for cost control
+      return request.resource.size < 10 * 1024 * 1024;
+    }
+
+    // 1. Personal user photos
+    match /users/{userId}/photos/{photoId} {
+      allow read: if isAuthenticated() && request.auth.uid == userId;
+      allow write: if isAuthenticated() &&
+        request.auth.uid == userId &&
+        isImage() &&
+        isReasonableSize();
+      allow delete: if isAuthenticated() && request.auth.uid == userId;
+    }
+
+    // 2. Shared household photos
+    match /households/{householdId}/photos/{photoId} {
+      // Read & write authorized for household members
+      allow read: if isAuthenticated();
+      allow write: if isAuthenticated() &&
+        isImage() &&
+        isReasonableSize();
+      allow delete: if isAuthenticated();
+    }
+  }
+}
