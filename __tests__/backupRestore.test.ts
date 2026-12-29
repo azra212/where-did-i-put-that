@@ -1,0 +1,230 @@
+import { randomUUID } from "node:crypto";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmdirSync, unlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import type { DatabaseSync, SQLInputValue } from "node:sqlite";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import type { WhereIsItBackupPayload } from "../lib/backupService";
+
+const Sqlite = process.getBuiltinModule?.("node:sqlite")?.DatabaseSync;
+const describeWithSqlite = Sqlite ? describe : describe.skip;
+const now = "2026-01-01T00:00:00.000Z";
+const householdPng = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC";
+const personalPng = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNg+M8AAAICAQB7CYF4AAAAAElFTkSuQmCC";
+const backupPng = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNgYPgPAAEDAQAIicLsAAAAAElFTkSuQmCC";
+
+describeWithSqlite("Personal restore with on-disk SQLite and photos", () => {
+  let root: string;
+  let media: string;
+  let db: DatabaseSync;
+  let restore: typeof import("../lib/backupService").restoreFromBackupPayload;
+  let exportBackup: typeof import("../lib/backupService").exportLocalBackup;
+  let photoReads: string[];
+  let householdBefore: unknown;
+  let personalBefore: unknown;
+  let failFileWrite: boolean;
+  let writes: string[];
+
+  const photoUri = (name: string) => pathToFileURL(join(media, name)).href;
+
+  const rows = (scope: string) => ({
+    locations: db.prepare("SELECT * FROM locations WHERE scope = ? ORDER BY id").all(scope),
+    items: db.prepare("SELECT * FROM items WHERE scope = ? ORDER BY id").all(scope),
+    photos: db.prepare(`
+      SELECT photos.* FROM photos JOIN items ON items.id = photos.itemId
+      WHERE items.scope = ? ORDER BY photos.id`
+    ).all(scope),
+  });
+
+  beforeEach(() => {
+    if (!Sqlite) throw new Error("This regression suite requires Node SQLite.");
+    const Database = Sqlite;
+    root = mkdtempSync(join(tmpdir(), "where-is-it-restore-"));
+    media = join(root, "where_is_it_photos");
+    mkdirSync(media);
+    const dbFile = join(root, "whereisit.db");
+    db = new Database(dbFile);
+    db.exec(`
+      CREATE TABLE locations (
+        id TEXT PRIMARY KEY, name TEXT NOT NULL, parentId TEXT REFERENCES locations(id) ON DELETE SET NULL,
+        description TEXT, icon TEXT, color TEXT, sortOrder INTEGER, scope TEXT NOT NULL,
+        householdId TEXT, createdAt TEXT, updatedAt TEXT, isDeleted INTEGER DEFAULT 0, syncedAt TEXT
+      );
+      CREATE TABLE items (
+        id TEXT PRIMARY KEY, name TEXT NOT NULL, description TEXT, category TEXT, tags TEXT,
+        isFavorite INTEGER, locationId TEXT REFERENCES locations(id) ON DELETE SET NULL, location TEXT,
+        locationPath TEXT, scope TEXT NOT NULL, householdId TEXT, createdAt TEXT, updatedAt TEXT,
+        isDeleted INTEGER DEFAULT 0, syncedAt TEXT
+      );
+      CREATE TABLE photos (
+        id TEXT PRIMARY KEY, itemId TEXT NOT NULL REFERENCES items(id) ON DELETE CASCADE, localUri TEXT NOT NULL,
+        remoteUrl TEXT, isCover INTEGER, sortOrder INTEGER, createdAt TEXT, updatedAt TEXT, isDeleted INTEGER DEFAULT 0, syncedAt TEXT
+      );
+      INSERT INTO locations (id, name, scope, householdId) VALUES
+        ('h-room', 'Household room', 'household', 'household-id'), ('p-room', 'Personal room', 'personal', NULL);
+      INSERT INTO items (id, name, scope, householdId, locationId) VALUES
+        ('h-item', 'Household item', 'household', 'household-id', 'h-room'),
+        ('p-item', 'Personal item', 'personal', NULL, 'p-room');
+    `);
+    const addPhoto = db.prepare("INSERT INTO photos (id, itemId, localUri) VALUES (?, ?, ?)");
+    addPhoto.run("h-photo", "h-item", photoUri("shared.png"));
+    addPhoto.run("p-photo", "p-item", photoUri("personal.png"));
+    writeFileSync(join(media, "shared.png"), Buffer.from(householdPng, "base64"));
+    writeFileSync(join(media, "personal.png"), Buffer.from(personalPng, "base64"));
+    householdBefore = rows("household");
+    personalBefore = rows("personal");
+    failFileWrite = false;
+    writes = [];
+    photoReads = [];
+
+    jest.isolateModules(() => {
+      jest.doMock("expo-crypto", () => ({ randomUUID }));
+      jest.doMock("../lib/db", () => ({
+        getDb: async () => ({ databasePath: "/fixture/whereisit.db" }),
+        getAll: async (sql: string, args: SQLInputValue[] = []) => db.prepare(sql).all(...args),
+      }));
+      jest.doMock("expo-sqlite", () => ({
+        openDatabaseAsync: async () => {
+          const connection = new Database(dbFile, { enableForeignKeyConstraints: false });
+          return {
+            execAsync: async (sql: string) => connection.exec(sql),
+            getAllAsync: async (sql: string, args: SQLInputValue[] = []) => connection.prepare(sql).all(...args),
+            getFirstAsync: async (sql: string, args: SQLInputValue[] = []) => connection.prepare(sql).get(...args) ?? null,
+            runAsync: async (sql: string, args: SQLInputValue[] = []) => connection.prepare(sql).run(...args),
+            closeAsync: async () => connection.close(),
+          };
+        },
+      }));
+      jest.doMock("expo-file-system/legacy", () => ({
+        documentDirectory: pathToFileURL(root + "/").href,
+        EncodingType: { Base64: "base64", UTF8: "utf8" },
+        getInfoAsync: async (uri: string) => ({ exists: existsSync(fileURLToPath(uri)) }),
+        readAsStringAsync: async (uri: string) => {
+          photoReads.push(uri);
+          return readFileSync(fileURLToPath(uri)).toString("base64");
+        },
+        writeAsStringAsync: async (uri: string, contents: string, options: { encoding: BufferEncoding }) => {
+          writes.push(uri);
+          const bytes = Buffer.from(contents, options.encoding);
+          writeFileSync(fileURLToPath(uri), failFileWrite ? bytes.subarray(0, 9) : bytes);
+          if (failFileWrite) throw new Error("Simulated disk failure");
+        },
+        deleteAsync: async (uri: string) => unlinkSync(fileURLToPath(uri)),
+      }));
+      const backup = jest.requireActual<typeof import("../lib/backupService")>("../lib/backupService");
+      restore = backup.restoreFromBackupPayload;
+      exportBackup = backup.exportLocalBackup;
+    });
+  });
+
+  afterEach(() => {
+    db.close();
+    for (const file of readdirSync(media)) unlinkSync(join(media, file));
+    rmdirSync(media);
+    for (const file of readdirSync(root)) unlinkSync(join(root, file));
+    rmdirSync(root);
+  });
+
+  function archive(itemId = "new-item", locationId = "new-room"): WhereIsItBackupPayload {
+    return {
+      formatVersion: 1,
+      appName: "Where Is It?",
+      appVersion: "1.0.0",
+      exportedAt: now,
+      locations: [{
+        id: locationId, name: "Restored room", parentId: null, description: "", icon: "folder-outline",
+        color: "#4F8A8B", sortOrder: 0, scope: "personal", householdId: null,
+        createdAt: now, updatedAt: now, isDeleted: 0, syncedAt: null,
+      }],
+      items: [{
+        id: itemId, name: "Restored item", description: "", category: "Tools", tags: [], isFavorite: false,
+        locationId, location: "", locationPath: "Restored room", scope: "personal", householdId: null,
+        createdAt: now, updatedAt: now, isDeleted: 0, syncedAt: null,
+      }],
+      photos: [{
+        id: "new-photo", itemId, localUri: "file:///old-device/shared.png", remoteUrl: null,
+        isCover: 1, sortOrder: 0, createdAt: now, updatedAt: now, isDeleted: 0, syncedAt: null,
+      }],
+      photoData: { "shared.png": backupPng },
+    };
+  }
+
+  function expectHouseholdUnchanged() {
+    expect(rows("household")).toEqual(householdBefore);
+    expect(readFileSync(join(media, "shared.png")).toString("base64")).toBe(householdPng);
+    expect(db.prepare("PRAGMA foreign_key_check").all()).toEqual([]);
+  }
+
+  it("exports only Personal photo records and bytes through the export entry point", async () => {
+    const uri = await exportBackup();
+    const archive = JSON.parse(readFileSync(fileURLToPath(uri), "utf8")) as WhereIsItBackupPayload;
+
+    expect(archive.locations.map(({ id }) => id)).toEqual(["p-room"]);
+    expect(archive.items.map(({ id }) => id)).toEqual(["p-item"]);
+    expect(archive.photos.map(({ id }) => id)).toEqual(["p-photo"]);
+    expect(archive.photoData).toEqual({ "personal.png": personalPng });
+    expect(photoReads).toEqual([photoUri("personal.png")]);
+    expectHouseholdUnchanged();
+  });
+
+  it("replaces Personal data while keeping Household rows and photo bytes", async () => {
+    const payload = archive();
+    payload.photos.push({ ...payload.photos[0], id: "h-photo", itemId: "h-item" });
+    await expect(restore(payload, "replace")).resolves.toEqual({ restoredItems: 1, restoredLocations: 1 });
+
+    expectHouseholdUnchanged();
+    expect(rows("personal").items.map(({ id }) => id)).toEqual(["new-item"]);
+    expect(rows("personal").locations.map(({ id }) => id)).toEqual(["new-room"]);
+    const [photo] = rows("personal").photos;
+    expect(photo.id).toBe("new-photo");
+    expect(photo.localUri).not.toBe(photoUri("shared.png"));
+    expect(readFileSync(fileURLToPath(String(photo.localUri))).toString("base64")).toBe(backupPng);
+    expect(writes).toHaveLength(1);
+  });
+
+  it("merges Personal ID collisions in place and preserves unmentioned photographs", async () => {
+    await restore(archive("p-item", "p-room"), "merge");
+
+    expectHouseholdUnchanged();
+    expect(rows("personal").items[0].name).toBe("Restored item");
+    expect(rows("personal").locations[0].name).toBe("Restored room");
+    expect(rows("personal").photos.map(({ id }) => id)).toEqual(["new-photo", "p-photo"]);
+    expect(readFileSync(join(media, "personal.png")).toString("base64")).toBe(personalPng);
+  });
+
+  it.each(["replace", "merge"] as const)("rejects Household IDs during %s before writing photographs", async (mode) => {
+    const photoCollision = archive();
+    photoCollision.photos[0].id = "h-photo";
+    for (const payload of [archive("h-item"), archive("new-item", "h-room"), photoCollision]) {
+      await expect(restore(payload, mode)).rejects.toThrow(/Household|photo ID/);
+      expectHouseholdUnchanged();
+      expect(rows("personal")).toEqual(personalBefore);
+    }
+    expect(writes).toEqual([]);
+  });
+
+  it("refuses Replace if a removed location is referenced by a Household record", async () => {
+    db.exec("UPDATE items SET locationId = 'p-room' WHERE id = 'h-item'");
+    householdBefore = rows("household");
+
+    await expect(restore(archive(), "replace")).rejects.toThrow("location used by Household");
+    expectHouseholdUnchanged();
+    expect(rows("personal")).toEqual(personalBefore);
+    expect(writes).toEqual([]);
+  });
+
+  it.each(["SQLite", "disk"] as const)("rolls back a %s failure and removes only newly written photos", async (failure) => {
+    if (failure === "SQLite") {
+      db.exec("CREATE TRIGGER fail_photo BEFORE INSERT ON photos BEGIN SELECT RAISE(ABORT, 'Simulated SQLite failure'); END");
+    } else {
+      failFileWrite = true;
+    }
+    await expect(restore(archive(), "replace")).rejects.toThrow(`Simulated ${failure} failure`);
+
+    expectHouseholdUnchanged();
+    expect(rows("personal")).toEqual(personalBefore);
+    expect(readFileSync(join(media, "personal.png")).toString("base64")).toBe(personalPng);
+    expect(writes).toHaveLength(1);
+    expect(readdirSync(media).sort()).toEqual(["personal.png", "shared.png"]);
+  });
+});

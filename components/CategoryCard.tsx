@@ -1,5 +1,10 @@
+// components/CategoryCard.tsx
+import React from "react";
+import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { Ionicons as Icon } from "@expo/vector-icons";
-import { Text, TouchableOpacity } from "react-native";
+import { useColorScheme } from "@/hooks/use-color-scheme";
+import { Colors, getCategoryStyle } from "@/constants/theme";
+import { haptics } from "@/lib/haptics";
 
 type Props = {
   label: string;
@@ -14,26 +19,57 @@ export default function CategoryCard({
   selected,
   onPress,
 }: Props) {
+  const colorScheme = useColorScheme();
+  const isDark = colorScheme === "dark";
+  const theme = isDark ? Colors.dark : Colors.light;
+  const catStyle = getCategoryStyle(label, isDark);
+
+  const handlePress = () => {
+    haptics.selection();
+    onPress();
+  };
+
   return (
     <TouchableOpacity
-      onPress={onPress}
-      activeOpacity={0.85}
-      className={`w-[31%] mb-3 rounded-xl p-3 items-center ${
-        selected
-          ? "bg-app-surface border border-app-accent"
-          : "bg-app-card border border-app-border"
-      }`}
+      onPress={handlePress}
+      activeOpacity={0.8}
+      style={[
+        styles.card,
+        {
+          backgroundColor: selected
+            ? catStyle.backgroundColor
+            : theme.card,
+          borderColor: selected
+            ? catStyle.color
+            : theme.border,
+        },
+      ]}
     >
-      <Icon
-        name={icon as any}
-        size={22}
-        color={selected ? "#4F8A8B" : "#64748B"}
-      />
+      <View
+        style={[
+          styles.iconContainer,
+          {
+            backgroundColor: selected
+              ? isDark ? "rgba(255,255,255,0.08)" : "#FFFFFF"
+              : theme.surface,
+          },
+        ]}
+      >
+        <Icon
+          name={icon as any}
+          size={22}
+          color={selected ? catStyle.color : theme.icon}
+        />
+      </View>
 
       <Text
-        className={`mt-1 text-xs text-center ${
-          selected ? "text-app-accent font-medium" : "text-app-text"
-        }`}
+        style={[
+          styles.label,
+          {
+            color: selected ? catStyle.color : theme.textPrimary,
+            fontWeight: selected ? "700" : "500",
+          },
+        ]}
         numberOfLines={1}
       >
         {label}
@@ -41,3 +77,32 @@ export default function CategoryCard({
     </TouchableOpacity>
   );
 }
+
+const styles = StyleSheet.create({
+  card: {
+    width: "31%",
+    marginBottom: 10,
+    borderRadius: 14,
+    borderWidth: 1.5,
+    paddingVertical: 10,
+    paddingHorizontal: 6,
+    alignItems: "center",
+    shadowColor: "#000",
+    shadowOpacity: 0.03,
+    shadowRadius: 4,
+    shadowOffset: { width: 0, height: 1 },
+    elevation: 1,
+  },
+  iconContainer: {
+    width: 38,
+    height: 38,
+    borderRadius: 10,
+    alignItems: "center",
+    justifyContent: "center",
+    marginBottom: 6,
+  },
+  label: {
+    fontSize: 12,
+    textAlign: "center",
+  },
+});

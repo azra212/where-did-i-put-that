@@ -1,6 +1,13 @@
+// components/ScreenHeader.tsx
+import React from "react";
+import { Image, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { Ionicons as Icon } from "@expo/vector-icons";
 import { router } from "expo-router";
-import { Image, Text, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useColorScheme } from "@/hooks/use-color-scheme";
+import { Colors } from "@/constants/theme";
+import { haptics } from "@/lib/haptics";
+
 type ScreenHeaderProps = {
   screenName: string;
   backButton?: boolean;
@@ -12,28 +19,75 @@ export default function ScreenHeader({
   backButton = false,
   showLogo = false,
 }: ScreenHeaderProps) {
+  const insets = useSafeAreaInsets();
+  const colorScheme = useColorScheme();
+  const isDark = colorScheme === "dark";
+  const theme = isDark ? Colors.dark : Colors.light;
+
   return (
-    <View className="bg-white pt-14 items-center px-4 pb-3 border-b border-app-border flex-row gap-4 ">
+    <View
+      style={[
+        styles.header,
+        {
+          backgroundColor: theme.card,
+          borderBottomColor: theme.border,
+          paddingTop: Math.max(insets.top, 14),
+        },
+      ]}
+    >
       {backButton && (
-        <Icon
-          name="arrow-back"
-          size={28}
-          color="#000"
-          onPress={() => router.back()}
-        />
+        <TouchableOpacity
+          onPress={() => {
+            haptics.selection();
+            router.back();
+          }}
+          hitSlop={12}
+          style={styles.backButton}
+        >
+          <Icon name="arrow-back" size={24} color={theme.textPrimary} />
+        </TouchableOpacity>
       )}
 
       {showLogo && (
         <Image
-          source={require("@/assets/images/logo.png")}
-          className="h-20 w-20"
+          source={require("@/assets/images/icon.png")}
+          style={styles.logo}
           resizeMode="contain"
         />
       )}
 
-      <Text className="text-app-text text-2xl font-semibold flex-1">
+      <Text
+        style={[styles.title, { color: theme.textPrimary }]}
+        numberOfLines={1}
+      >
         {screenName}
       </Text>
     </View>
   );
 }
+
+const styles = StyleSheet.create({
+  header: {
+    paddingHorizontal: 16,
+    paddingBottom: 12,
+    borderBottomWidth: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+  },
+  backButton: {
+    padding: 4,
+    marginRight: 2,
+  },
+  logo: {
+    width: 32,
+    height: 32,
+    borderRadius: 8,
+  },
+  title: {
+    fontSize: 20,
+    fontWeight: "800",
+    letterSpacing: -0.4,
+    flex: 1,
+  },
+});
