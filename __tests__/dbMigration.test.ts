@@ -20,6 +20,7 @@ describeWithSqlite("inventory database startup", () => {
   let connections: Set<DatabaseSync>;
   let openedNames: string[];
   let interruptMigration: boolean;
+  let categoryRepo: typeof import("../lib/categoriesRepo");
 
   beforeEach(() => {
     directory = mkdtempSync(join(tmpdir(), "where-is-it-sqlite-"));
@@ -97,12 +98,14 @@ describeWithSqlite("inventory database startup", () => {
         },
       }));
       app = jest.requireActual("../lib/db");
+      jest.doMock("../lib/db", () => app);
+      categoryRepo = jest.requireActual("../lib/categoriesRepo");
     });
     return app;
   }
 
   async function expectIntegrity(app: typeof import("../lib/db")) {
-    expect(await app.getFirst("PRAGMA user_version")).toEqual({ user_version: 7 });
+    expect(await app.getFirst("PRAGMA user_version")).toEqual({ user_version: 8 });
     expect(await app.getFirst("PRAGMA integrity_check")).toEqual({ integrity_check: "ok" });
     expect(await app.getAll("PRAGMA foreign_key_check")).toEqual([]);
   }
@@ -162,7 +165,7 @@ describeWithSqlite("inventory database startup", () => {
     await expectIntegrity(app);
   });
 
-  it("keeps an existing v7 inventory active and leaves a separate legacy file intact", async () => {
+  it("upgrades an existing v7 inventory and leaves a separate legacy file intact", async () => {
     const first = launch();
     expect(await first.initDb()).toEqual({ hasSeparateLegacyDatabase: false });
     await first.run("INSERT INTO items (id, name, createdAt) VALUES (?, ?, ?)", ["current", "Lamp", createdAt]);
@@ -170,6 +173,9 @@ describeWithSqlite("inventory database startup", () => {
       "INSERT INTO photos (id, itemId, localUri, createdAt, updatedAt) VALUES (?, ?, ?, ?, ?)",
       ["photo", "current", "file:///synthetic/photo.png", createdAt, createdAt],
     );
+    await first.run("DROP TABLE personal_categories");
+    await first.run("PRAGMA user_version = 7");
+    await (await first.getDb()).closeAsync();
     close(createV1());
     const original = readFileSync(join(directory, legacy));
 
@@ -180,6 +186,48 @@ describeWithSqlite("inventory database startup", () => {
     expect(await app.getAll("SELECT itemId FROM photos")).toEqual([{ itemId: "current" }]);
     expect(readFileSync(join(directory, legacy))).toEqual(original);
     await expectIntegrity(app);
+  });
+
+  it("persists unused categories across restarts and prevents duplicate names", async () => {
+    const app = launch();
+    await app.initDb();
+
+    await expect(categoryRepo.createPersonalCategory("   ")).rejects.toThrow("Invalid category name");
+    await expect(categoryRepo.createPersonalCategory("a".repeat(81))).rejects.toThrow("Invalid category name");
+    await expect(categoryRepo.createPersonalCategory("  tools ")).resolves.toBeNull();
+    await expect(categoryRepo.createPersonalCategory("  all ")).resolves.toBeNull();
+
+    const results = await Promise.all([
+      categoryRepo.createPersonalCategory("  Café supplies "),
+      categoryRepo.createPersonalCategory("CAFE\u0301 SUPPLIES"),
+    ]);
+    expect(results.filter(Boolean)).toHaveLength(1);
+    await (await app.getDb()).closeAsync();
+
+    const reopened = launch();
+    await reopened.initDb();
+    const names = (await categoryRepo.listItemCategories()).map((entry) => entry.label);
+    expect(names).toContain(results.find(Boolean)?.label);
+    expect(await categoryRepo.createPersonalCategory("café supplies")).toBeNull();
+    expect(await categoryRepo.listItemCategories("household", "shared")).toHaveLength(13);
+  });
+
+  it("keeps category choices found in older or imported items within the item scope", async () => {
+    const app = launch();
+    await app.initDb();
+    await app.run(
+      "INSERT INTO items (id, name, createdAt, category, scope, householdId) VALUES (?, ?, ?, ?, ?, ?)",
+      ["custom", "Old item", createdAt, "Imported label", "personal", null],
+    );
+    await app.run(
+      "INSERT INTO items (id, name, createdAt, category, scope, householdId) VALUES (?, ?, ?, ?, ?, ?)",
+      ["shared", "Shared item", createdAt, "Shared label", "household", "home"],
+    );
+    expect((await categoryRepo.listItemCategories()).map((entry) => entry.label)).toContain("Imported label");
+    expect(await categoryRepo.createPersonalCategory("Imported Label")).toBeNull();
+    expect((await categoryRepo.listItemCategories("household", "home")).map((entry) => entry.label)).toContain("Shared label");
+    expect((await categoryRepo.listItemCategories("household", "elsewhere")).map((entry) => entry.label)).not.toContain("Shared label");
+    expect((await categoryRepo.listItemCategories()).map((entry) => entry.label)).not.toContain("Shared label");
   });
 
   it("rolls back a failed migration and retries with the same legacy inventory", async () => {

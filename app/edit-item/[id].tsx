@@ -25,6 +25,7 @@ import ScreenHeader from "@/components/ScreenHeader";
 import { deleteItem, duplicateItem, getItemById, updateItem, type ItemWithPhotos } from "@/lib/itemsRepo";
 import { listLocationsWithMeta, type LocationWithMeta } from "@/lib/locationsRepo";
 import { ITEM_CATEGORIES } from "@/lib/categories";
+import { listItemCategories, type ItemCategory } from "@/lib/categoriesRepo";
 import { savePhotoLocally, removePhoto, setCoverPhoto } from "@/lib/photoService";
 import { useColorScheme } from "@/hooks/use-color-scheme";
 import { Colors } from "@/constants/theme";
@@ -47,6 +48,7 @@ export default function EditItemScreen() {
   const [description, setDescription] = useState("");
   const [placeDetail, setPlaceDetail] = useState("");
   const [category, setCategory] = useState("Miscellaneous");
+  const [categories, setCategories] = useState<ItemCategory[]>([...ITEM_CATEGORIES]);
   const [tagInput, setTagInput] = useState("");
   const [tags, setTags] = useState<string[]>([]);
   const [isFavorite, setIsFavorite] = useState(false);
@@ -72,6 +74,11 @@ export default function EditItemScreen() {
           setDescription(loadedItem.description || "");
           setPlaceDetail(loadedItem.location || "");
           setCategory(loadedItem.category || "Miscellaneous");
+          try {
+            setCategories(await listItemCategories(loadedItem.scope, loadedItem.householdId));
+          } catch (error) {
+            console.warn("Could not load item categories:", error);
+          }
           setTags(loadedItem.tags || []);
           setIsFavorite(loadedItem.isFavorite);
           setSelectedLocationId(loadedItem.locationId);
@@ -404,7 +411,7 @@ export default function EditItemScreen() {
             showsHorizontalScrollIndicator={false}
             style={styles.horizontalScroll}
           >
-            {ITEM_CATEGORIES.map((cat) => (
+            {categories.map((cat) => (
               <Pressable
                 key={cat.label}
                 onPress={() => setCategory(cat.label)}
@@ -415,7 +422,7 @@ export default function EditItemScreen() {
                 ]}
               >
                 <Icon
-                  name={cat.icon as any}
+                  name={cat.icon}
                   size={14}
                   color={category === cat.label ? "#FFFFFF" : theme.textMuted}
                 />

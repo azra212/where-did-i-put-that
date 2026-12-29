@@ -10,12 +10,13 @@ import {
 } from "react-native";
 import { Ionicons as Icon } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { ITEM_CATEGORIES } from "@/lib/categories";
+import type { ItemCategory } from "@/lib/categoriesRepo";
 import { useColorScheme } from "@/hooks/use-color-scheme";
 import { Colors, getCategoryStyle } from "@/constants/theme";
 import { haptics } from "@/lib/haptics";
 
 type BatchCategoryModalProps = {
+  categories: ItemCategory[];
   visible: boolean;
   selectedCount: number;
   onClose: () => void;
@@ -23,6 +24,7 @@ type BatchCategoryModalProps = {
 };
 
 export default function BatchCategoryModal({
+  categories,
   visible,
   selectedCount,
   onClose,
@@ -72,7 +74,7 @@ export default function BatchCategoryModal({
           {/* Categories Grid */}
           <ScrollView style={styles.list} showsVerticalScrollIndicator={false}>
             <View style={styles.grid}>
-              {ITEM_CATEGORIES.map((cat) => {
+              {categories.map((cat) => {
                 const isSelected = selectedCat === cat.label;
                 const catStyle = getCategoryStyle(cat.label, isDark);
 
@@ -92,7 +94,7 @@ export default function BatchCategoryModal({
                     ]}
                   >
                     <Icon
-                      name={(cat.icon as any) || "cube"}
+                      name={cat.icon}
                       size={24}
                       color={isSelected ? catStyle.color : theme.icon}
                     />
@@ -119,7 +121,7 @@ export default function BatchCategoryModal({
             <TouchableOpacity
               onPress={() => {
                 haptics.successNotification();
-                onConfirm(selectedCat);
+                onConfirm(categories.some((entry) => entry.label === selectedCat) ? selectedCat : "Miscellaneous");
               }}
               style={[styles.confirmBtn, { backgroundColor: theme.brandPrimary }]}
             >

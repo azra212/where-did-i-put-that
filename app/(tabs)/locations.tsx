@@ -1,6 +1,7 @@
 // app/(tabs)/locations.tsx
 import React, { useCallback, useMemo, useState } from "react";
 import {
+  ActivityIndicator,
   Alert,
   FlatList,
   Modal,
@@ -29,6 +30,17 @@ import {
   type LocationWithMeta,
 } from "@/lib/locationsRepo";
 
+const LOCATION_COPY = {
+  add: "Add Location",
+  clearSearch: "Clear location search",
+  search: "Search locations",
+  loading: "Loading locations",
+  close: "Close location form",
+  delete: "Delete Location",
+  edit: (name: string) => `Edit ${name}`,
+  count: (count: number) => count === 1 ? "1 item" : `${count} items`,
+};
+
 const LOCATION_ICONS = [
   "folder-outline",
   "home-outline",
@@ -40,7 +52,7 @@ const LOCATION_ICONS = [
   "shirt-outline",
   "car-outline",
   "gift-outline",
-];
+] as const;
 
 const LOCATION_COLORS = [
   "#4F8A8B",
@@ -75,6 +87,12 @@ export default function LocationsScreen() {
   const colorScheme = useColorScheme();
   const isDark = colorScheme === "dark";
   const theme = isDark ? Colors.dark : Colors.light;
+  const labelStyle = [styles.label, { color: theme.textPrimary }];
+  const inputStyle = [styles.input, {
+    backgroundColor: theme.surface,
+    borderColor: theme.border,
+    color: theme.textPrimary,
+  }];
 
   const [locations, setLocations] = useState<LocationWithMeta[]>([]);
   const [loading, setLoading] = useState(true);
@@ -139,8 +157,8 @@ export default function LocationsScreen() {
       });
       setCreateModalVisible(false);
       await loadLocations();
-    } catch (err: any) {
-      Alert.alert("Error", err.message || "Failed to create location.");
+    } catch (err) {
+      Alert.alert("Error", err instanceof Error ? err.message : "Failed to create location.");
     }
   };
 
@@ -172,8 +190,8 @@ export default function LocationsScreen() {
       setEditModalVisible(false);
       setEditingLocation(null);
       await loadLocations();
-    } catch (err: any) {
-      Alert.alert("Error", err.message || "Failed to update location.");
+    } catch (err) {
+      Alert.alert("Error", err instanceof Error ? err.message : "Failed to update location.");
     }
   };
 
@@ -181,7 +199,7 @@ export default function LocationsScreen() {
 
   const confirmDelete = (loc: LocationWithMeta) => {
     Alert.alert(
-      "Delete Location",
+      LOCATION_COPY.delete,
       `Are you sure you want to delete "${loc.name}"? Contained items will safely be kept and moved to their parent location.`,
       [
         { text: "Cancel", style: "cancel" },
@@ -192,8 +210,8 @@ export default function LocationsScreen() {
             try {
               await deleteLocation(loc.id, true);
               await loadLocations();
-            } catch (err: any) {
-              Alert.alert("Error", err.message || "Failed to delete location.");
+            } catch (err) {
+              Alert.alert("Error", err instanceof Error ? err.message : "Failed to delete location.");
             }
           },
         },
@@ -213,27 +231,27 @@ export default function LocationsScreen() {
     return (
       <>
         {/* Name */}
-        <Text style={styles.label}>Location Name *</Text>
+        <Text style={labelStyle}>Location Name *</Text>
         <TextInput
           value={form.name}
           onChangeText={(v) => setForm({ ...form, name: v })}
           placeholder="e.g. Attic, Garage Shelf B, Holiday Box 2"
-          placeholderTextColor="#94A3B8"
-          style={styles.input}
+          placeholderTextColor={theme.textSecondary}
+          style={inputStyle}
         />
 
         {/* Description */}
-        <Text style={styles.label}>Description (optional)</Text>
+        <Text style={labelStyle}>Description (optional)</Text>
         <TextInput
           value={form.description}
           onChangeText={(v) => setForm({ ...form, description: v })}
           placeholder="Notes or placement details"
-          placeholderTextColor="#94A3B8"
-          style={styles.input}
+          placeholderTextColor={theme.textSecondary}
+          style={inputStyle}
         />
 
         {/* Parent Location Picker */}
-        <Text style={styles.label}>Parent Location</Text>
+        <Text style={labelStyle}>Parent Location</Text>
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
@@ -243,12 +261,14 @@ export default function LocationsScreen() {
             onPress={() => setForm({ ...form, parentId: null })}
             style={[
               styles.parentChip,
-              form.parentId === null && styles.parentChipActive,
+              { backgroundColor: theme.surface },
+              form.parentId === null && { backgroundColor: theme.brandPrimaryDark },
             ]}
           >
             <Text
               style={[
                 styles.parentChipText,
+                { color: theme.textSecondary },
                 form.parentId === null && styles.parentChipTextActive,
               ]}
             >
@@ -262,12 +282,14 @@ export default function LocationsScreen() {
               onPress={() => setForm({ ...form, parentId: loc.id })}
               style={[
                 styles.parentChip,
-                form.parentId === loc.id && styles.parentChipActive,
+                { backgroundColor: theme.surface },
+                form.parentId === loc.id && { backgroundColor: theme.brandPrimaryDark },
               ]}
             >
               <Text
                 style={[
                   styles.parentChipText,
+                  { color: theme.textSecondary },
                   form.parentId === loc.id && styles.parentChipTextActive,
                 ]}
               >
@@ -278,7 +300,7 @@ export default function LocationsScreen() {
         </ScrollView>
 
         {/* Icon Selector */}
-        <Text style={styles.label}>Icon</Text>
+        <Text style={labelStyle}>Icon</Text>
         <View style={styles.iconGrid}>
           {LOCATION_ICONS.map((iconName) => (
             <Pressable
@@ -286,20 +308,21 @@ export default function LocationsScreen() {
               onPress={() => setForm({ ...form, icon: iconName })}
               style={[
                 styles.iconOption,
-                form.icon === iconName && styles.iconOptionActive,
+                { borderColor: theme.border },
+                form.icon === iconName && { borderColor: theme.brandPrimary, backgroundColor: theme.brandPrimaryMuted },
               ]}
             >
               <Icon
-                name={iconName as any}
+                name={iconName}
                 size={22}
-                color={form.icon === iconName ? "#4F8A8B" : "#64748B"}
+                color={form.icon === iconName ? theme.textPrimary : theme.icon}
               />
             </Pressable>
           ))}
         </View>
 
         {/* Color Selector */}
-        <Text style={styles.label}>Color</Text>
+        <Text style={labelStyle}>Color</Text>
         <View style={styles.colorRow}>
           {LOCATION_COLORS.map((col) => (
             <Pressable
@@ -308,7 +331,7 @@ export default function LocationsScreen() {
               style={[
                 styles.colorDot,
                 { backgroundColor: col },
-                form.color === col && styles.colorDotActive,
+                form.color === col && { borderWidth: 3, borderColor: theme.textPrimary },
               ]}
             />
           ))}
@@ -331,18 +354,20 @@ export default function LocationsScreen() {
         ]}
       >
         <View style={styles.headerRow}>
-          <View>
-            <Text style={[styles.headerTitle, { color: theme.textPrimary }]}>Storage Locations</Text>
+          <View style={styles.headerCopy}>
+            <Text accessibilityRole="header" style={[styles.headerTitle, { color: theme.textPrimary }]}>Storage Locations</Text>
             <Text style={[styles.headerSubtitle, { color: theme.textSecondary }]}>
               Organize rooms, cabinets, and boxes
             </Text>
           </View>
           <TouchableOpacity
+            accessibilityRole="button"
+            accessibilityLabel={LOCATION_COPY.add}
             onPress={() => {
               haptics.selection();
               openCreateModal();
             }}
-            style={[styles.addButton, { backgroundColor: theme.brandPrimary }]}
+            style={[styles.addButton, { backgroundColor: theme.brandPrimaryDark }]}
           >
             <Icon name="add" size={20} color="#FFFFFF" />
             <Text style={styles.addButtonText}>Add</Text>
@@ -363,19 +388,22 @@ export default function LocationsScreen() {
             name="search-outline"
             size={16}
             color={theme.textMuted}
-            style={{ marginRight: 8 }}
+            style={styles.searchIcon}
           />
           <TextInput
+            accessibilityLabel={LOCATION_COPY.search}
             value={searchQuery}
             onChangeText={setSearchQuery}
             placeholder="Search locations…"
-            placeholderTextColor={theme.textMuted}
+            placeholderTextColor={theme.textSecondary}
             style={[styles.searchInput, { color: theme.textPrimary }]}
             returnKeyType="search"
-            clearButtonMode="while-editing"
           />
           {searchQuery.length > 0 && (
             <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={LOCATION_COPY.clearSearch}
+              style={styles.iconButton}
               onPress={() => {
                 haptics.lightImpact();
                 setSearchQuery("");
@@ -387,9 +415,12 @@ export default function LocationsScreen() {
         </View>
       </View>
 
-      {/* Locations List */}
       <FlatList
         data={filteredLocations}
+        numColumns={2}
+        style={styles.grid}
+        columnWrapperStyle={styles.gridRow}
+        keyboardShouldPersistTaps="handled"
         keyExtractor={(item) => item.id}
         contentContainerStyle={[
           styles.listContent,
@@ -398,8 +429,14 @@ export default function LocationsScreen() {
         refreshing={loading}
         onRefresh={loadLocations}
         ListEmptyComponent={
-          !loading ? (
-            searchQuery ? (
+          loading ? (
+            <ActivityIndicator
+              accessibilityLabel={LOCATION_COPY.loading}
+              style={styles.loading}
+              color={theme.brandPrimary}
+            />
+          ) : (
+            searchQuery.trim() ? (
               <EmptyState
                 type="search"
                 searchQuery={searchQuery}
@@ -420,72 +457,79 @@ export default function LocationsScreen() {
                 }}
               />
             )
-          ) : null
+          )
         }
-        renderItem={({ item }) => (
-          <Pressable
-            onPress={() => {
-              haptics.selection();
-              router.push(`/location/${item.id}`);
-            }}
-            style={({ pressed }) => [
-              styles.locationCard,
-              {
-                backgroundColor: theme.card,
-                borderColor: theme.border,
-              },
-              pressed && (isDark ? styles.cardPressedDark : styles.cardPressed),
-            ]}
-          >
-            <View
-              style={[
-                styles.iconContainer,
-                { backgroundColor: `${item.color || theme.brandPrimary}15` },
-              ]}
-            >
-              <Icon
-                name={(item.icon as any) || "folder-outline"}
-                size={24}
-                color={item.color || theme.brandPrimary}
-              />
+        renderItem={({ item }) => {
+          const parentPath = item.parentId
+            ? item.breadcrumb.slice(0, -(item.name.length + " > ".length))
+            : "";
+          const countLabel = LOCATION_COPY.count(item.itemCount);
+          const iconName = item.icon as React.ComponentProps<typeof Icon>["name"];
+          const accent = /^#[0-9a-f]{6}$/i.test(item.color) ? item.color : theme.brandPrimary;
+
+          return (
+            <View style={styles.gridCell}>
+              <View style={[styles.locationCard, { borderColor: theme.border }]}>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={[item.name, parentPath, item.description, countLabel]
+                    .filter(Boolean)
+                    .join(", ")}
+                  onPress={() => {
+                    haptics.selection();
+                    router.push(`/location/${item.id}`);
+                  }}
+                  style={({ pressed }) => [
+                    styles.cardContent,
+                    { backgroundColor: pressed ? theme.surfaceHover : theme.card },
+                  ]}
+                >
+                  <View style={[styles.iconContainer, { backgroundColor: `${accent}${isDark ? "35" : "1F"}` }]}>
+                    <Icon
+                      name={Object.prototype.hasOwnProperty.call(Icon.glyphMap, iconName) ? iconName : "folder-outline"}
+                      size={22}
+                      color={theme.textPrimary}
+                    />
+                  </View>
+                  <Text style={[styles.locationName, { color: theme.textPrimary }]} numberOfLines={2}>
+                    {item.name}
+                  </Text>
+                  {!!parentPath && (
+                    <Text style={[styles.cardDetail, { color: theme.textSecondary }]} numberOfLines={1} ellipsizeMode="middle">
+                      {parentPath}
+                    </Text>
+                  )}
+                  {!!item.description && (
+                    <Text style={[styles.cardDetail, { color: theme.textSecondary }]} numberOfLines={1}>
+                      {item.description}
+                    </Text>
+                  )}
+                  <View style={styles.cardFooter}>
+                    <Text style={[styles.countText, { color: theme.badgeText, backgroundColor: theme.badgeBackground }]}>
+                      {countLabel}
+                    </Text>
+                    <Icon name="chevron-forward" size={14} color={theme.icon} />
+                  </View>
+                </Pressable>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={LOCATION_COPY.edit(item.name)}
+                  onPress={() => {
+                    haptics.selection();
+                    openEditModal(item);
+                  }}
+                  style={({ pressed }) => [
+                    styles.iconButton,
+                    styles.editIconBtn,
+                    pressed && { backgroundColor: theme.surfaceHover },
+                  ]}
+                >
+                  <Icon name="pencil-outline" size={17} color={theme.icon} />
+                </Pressable>
+              </View>
             </View>
-
-            <View style={styles.cardContent}>
-              <Text style={[styles.locationName, { color: theme.textPrimary }]} numberOfLines={1}>
-                {item.name}
-              </Text>
-              {item.breadcrumb && item.breadcrumb !== item.name ? (
-                <Text style={[styles.breadcrumbText, { color: theme.textMuted }]} numberOfLines={1}>
-                  {item.breadcrumb}
-                </Text>
-              ) : null}
-              {item.description ? (
-                <Text style={[styles.descText, { color: theme.textSecondary }]} numberOfLines={1}>
-                  {item.description}
-                </Text>
-              ) : null}
-            </View>
-
-            <View style={[styles.countBadge, { backgroundColor: theme.surface }]}>
-              <Text style={[styles.countText, { color: theme.brandPrimary }]}>{item.itemCount} items</Text>
-            </View>
-
-            {/* Edit button */}
-            <Pressable
-              onPress={(e) => {
-                e?.stopPropagation?.();
-                haptics.selection();
-                openEditModal(item);
-              }}
-              style={styles.editIconBtn}
-              hitSlop={8}
-            >
-              <Icon name="pencil-outline" size={16} color={theme.textMuted} />
-            </Pressable>
-
-            <Icon name="chevron-forward" size={18} color={theme.textMuted} style={{ marginLeft: 4 }} />
-          </Pressable>
-        )}
+          );
+        }}
       />
 
       {/* ─── Create Location Modal ──────────────────────────────────────────── */}
@@ -496,15 +540,20 @@ export default function LocationsScreen() {
         onRequestClose={() => setCreateModalVisible(false)}
       >
         <View style={styles.modalOverlay}>
-          <View style={styles.modalContent}>
+          <View accessibilityViewIsModal style={[styles.modalContent, { backgroundColor: theme.card }]}>
             <View style={styles.modalHeader}>
-              <Text style={styles.modalTitle}>New Storage Location</Text>
-              <Pressable onPress={() => setCreateModalVisible(false)}>
-                <Icon name="close" size={24} color="#64748B" />
+              <Text accessibilityRole="header" style={[styles.modalTitle, { color: theme.textPrimary }]}>New Storage Location</Text>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={LOCATION_COPY.close}
+                style={styles.iconButton}
+                onPress={() => setCreateModalVisible(false)}
+              >
+                <Icon name="close" size={24} color={theme.icon} />
               </Pressable>
             </View>
 
-            <ScrollView showsVerticalScrollIndicator={false}>
+            <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
               {renderLocationForm(createForm, setCreateForm)}
 
               <TouchableOpacity
@@ -512,6 +561,7 @@ export default function LocationsScreen() {
                 disabled={!createForm.name.trim()}
                 style={[
                   styles.saveButton,
+                  { backgroundColor: theme.brandPrimaryDark },
                   !createForm.name.trim() && styles.saveButtonDisabled,
                 ]}
               >
@@ -530,9 +580,9 @@ export default function LocationsScreen() {
         onRequestClose={() => setEditModalVisible(false)}
       >
         <View style={styles.modalOverlay}>
-          <View style={styles.modalContent}>
+          <View accessibilityViewIsModal style={[styles.modalContent, { backgroundColor: theme.card }]}>
             <View style={styles.modalHeader}>
-              <Text style={styles.modalTitle}>Edit Location</Text>
+              <Text accessibilityRole="header" style={[styles.modalTitle, { color: theme.textPrimary }]}>Edit Location</Text>
               <View style={styles.modalHeaderActions}>
                 {editingLocation && (
                   <Pressable
@@ -540,18 +590,25 @@ export default function LocationsScreen() {
                       setEditModalVisible(false);
                       confirmDelete(editingLocation);
                     }}
-                    style={styles.deleteIconBtn}
+                    accessibilityRole="button"
+                    accessibilityLabel={LOCATION_COPY.delete}
+                    style={styles.iconButton}
                   >
-                    <Icon name="trash-outline" size={20} color="#EF4444" />
+                    <Icon name="trash-outline" size={20} color={theme.danger} />
                   </Pressable>
                 )}
-                <Pressable onPress={() => setEditModalVisible(false)}>
-                  <Icon name="close" size={24} color="#64748B" />
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={LOCATION_COPY.close}
+                  style={styles.iconButton}
+                  onPress={() => setEditModalVisible(false)}
+                >
+                  <Icon name="close" size={24} color={theme.icon} />
                 </Pressable>
               </View>
             </View>
 
-            <ScrollView showsVerticalScrollIndicator={false}>
+            <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
               {renderLocationForm(editForm, setEditForm, editingLocation?.id)}
 
               <TouchableOpacity
@@ -559,6 +616,7 @@ export default function LocationsScreen() {
                 disabled={!editForm.name.trim()}
                 style={[
                   styles.saveButton,
+                  { backgroundColor: theme.brandPrimaryDark },
                   !editForm.name.trim() && styles.saveButtonDisabled,
                 ]}
               >
@@ -590,6 +648,10 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
     marginBottom: 10,
   },
+  headerCopy: {
+    flex: 1,
+    marginEnd: 8,
+  },
   headerTitle: {
     fontSize: 22,
     fontWeight: "800",
@@ -606,8 +668,8 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     paddingHorizontal: 14,
-    paddingVertical: 8,
-    borderRadius: 20,
+    minHeight: 48,
+    borderRadius: 24,
     gap: 4,
   },
   addButtonText: {
@@ -620,94 +682,93 @@ const styles = StyleSheet.create({
     alignItems: "center",
     backgroundColor: "#F1F3F2",
     borderRadius: 10,
-    paddingHorizontal: 10,
-    paddingVertical: 8,
+    borderWidth: 1,
+    paddingStart: 12,
   },
   searchInput: {
     flex: 1,
     fontSize: 14,
     color: "#0F172A",
-    padding: 0,
+    minHeight: 48,
+    paddingEnd: 12,
+  },
+  searchIcon: {
+    marginEnd: 8,
+  },
+  grid: {
+    width: "100%",
+    maxWidth: 720,
+    alignSelf: "center",
   },
   listContent: {
-    padding: 16,
+    paddingTop: 16,
+    paddingHorizontal: 10,
   },
-  emptyContainer: {
-    alignItems: "center",
-    justifyContent: "center",
-    padding: 32,
-    marginTop: 40,
+  gridRow: {
+    marginBottom: 12,
   },
-  emptyTitle: {
-    fontSize: 18,
-    fontWeight: "700",
-    color: "#0F172A",
-    marginTop: 12,
+  gridCell: {
+    width: "50%",
+    paddingHorizontal: 6,
   },
-  emptySubtitle: {
-    fontSize: 13,
-    color: "#64748B",
-    textAlign: "center",
-    marginTop: 6,
-    lineHeight: 18,
+  loading: {
+    marginTop: 32,
   },
   locationCard: {
-    backgroundColor: "#FFFFFF",
-    borderRadius: 14,
+    flex: 1,
+    borderRadius: 16,
     borderWidth: 1,
-    borderColor: "#E2E6E4",
-    padding: 14,
-    marginBottom: 10,
-    flexDirection: "row",
-    alignItems: "center",
+    overflow: "hidden",
   },
-  cardPressed: {
-    backgroundColor: "#F8FAF9",
-  },
-  cardPressedDark: {
-    backgroundColor: "#222527",
+  cardContent: {
+    flexGrow: 1,
+    minHeight: 138,
+    borderRadius: 15,
+    padding: 12,
   },
   iconContainer: {
-    width: 48,
-    height: 48,
+    width: 40,
+    height: 40,
     borderRadius: 12,
     alignItems: "center",
     justifyContent: "center",
-    marginRight: 12,
-  },
-  cardContent: {
-    flex: 1,
+    marginBottom: 10,
   },
   locationName: {
     fontSize: 16,
     fontWeight: "700",
-    color: "#0F172A",
   },
-  breadcrumbText: {
+  cardDetail: {
     fontSize: 12,
-    color: "#4F8A8B",
-    fontWeight: "500",
-    marginTop: 2,
+    marginTop: 3,
   },
-  descText: {
+  cardFooter: {
+    flexGrow: 1,
+    flexDirection: "row",
+    alignItems: "flex-end",
+    justifyContent: "space-between",
+    gap: 4,
+    paddingTop: 10,
+  },
+  countText: {
+    flexShrink: 1,
     fontSize: 12,
-    color: "#64748B",
-    marginTop: 2,
-  },
-  countBadge: {
-    backgroundColor: "#F1F3F2",
+    fontWeight: "600",
     paddingHorizontal: 8,
     paddingVertical: 4,
     borderRadius: 8,
   },
-  countText: {
-    fontSize: 11,
-    fontWeight: "600",
-    color: "#64748B",
+  iconButton: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    alignItems: "center",
+    justifyContent: "center",
   },
   editIconBtn: {
-    padding: 6,
-    marginLeft: 6,
+    position: "absolute",
+    top: 4,
+    end: 4,
   },
   modalOverlay: {
     flex: 1,
@@ -736,9 +797,7 @@ const styles = StyleSheet.create({
     fontSize: 18,
     fontWeight: "800",
     color: "#0F172A",
-  },
-  deleteIconBtn: {
-    padding: 4,
+    flexShrink: 1,
   },
   label: {
     fontSize: 13,
@@ -767,9 +826,6 @@ const styles = StyleSheet.create({
     paddingVertical: 6,
     marginRight: 8,
   },
-  parentChipActive: {
-    backgroundColor: "#4F8A8B",
-  },
   parentChipText: {
     fontSize: 12,
     color: "#64748B",
@@ -792,23 +848,16 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  iconOptionActive: {
-    borderColor: "#4F8A8B",
-    backgroundColor: "#EBF3F3",
-  },
   colorRow: {
     flexDirection: "row",
     gap: 12,
+    flexWrap: "wrap",
     marginTop: 4,
   },
   colorDot: {
     width: 32,
     height: 32,
     borderRadius: 16,
-  },
-  colorDotActive: {
-    borderWidth: 3,
-    borderColor: "#0F172A",
   },
   saveButton: {
     backgroundColor: "#4F8A8B",

@@ -24,11 +24,8 @@ let storage: FirebaseStorage;
 let functions: Functions;
 
 export function isFirebaseConfigured(): boolean {
-  return (
-    !isLocalBeta &&
-    Boolean(process.env.EXPO_PUBLIC_FIREBASE_API_KEY) &&
-    !process.env.EXPO_PUBLIC_FIREBASE_API_KEY.includes("MOCK")
-  );
+  const apiKey = process.env.EXPO_PUBLIC_FIREBASE_API_KEY;
+  return !isLocalBeta && Boolean(apiKey && !apiKey.includes("MOCK"));
 }
 
 if (!isLocalBeta) {

@@ -19,7 +19,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 
 import ItemCard from "@/components/ItemCard";
-import ItemCardSkeleton, { ItemCardSkeletonList } from "@/components/ItemCardSkeleton";
+import { ItemCardSkeletonList } from "@/components/ItemCardSkeleton";
 import EmptyState from "@/components/EmptyState";
 import ItemDetailModal from "@/components/ItemDetailModal";
 import BatchActionBar from "@/components/BatchActionBar";
@@ -37,6 +37,7 @@ import {
   type Item,
 } from "@/lib/itemsRepo";
 import { ITEM_CATEGORIES } from "@/lib/categories";
+import { listItemCategories, type ItemCategory } from "@/lib/categoriesRepo";
 import { useAuth } from "@/lib/authService";
 import { useEntitlements } from "@/lib/entitlements";
 import { syncEngine, type SyncStatus } from "@/lib/syncEngine";
@@ -57,6 +58,7 @@ export default function HomeScreen() {
 
   // Items State
   const [items, setItems] = useState<Item[]>([]);
+  const [categories, setCategories] = useState<ItemCategory[]>([...ITEM_CATEGORIES]);
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [query, setQuery] = useState("");
@@ -131,6 +133,19 @@ export default function HomeScreen() {
       setLoading(false);
     }
   }, [activeScope, profile?.householdId, selectedCategory, favoritesOnly, query]);
+
+  useFocusEffect(
+    useCallback(() => {
+      let active = true;
+      setCategories([...ITEM_CATEGORIES]);
+      listItemCategories(activeScope, profile?.householdId)
+        .then((choices) => {
+          if (active) setCategories(choices);
+        })
+        .catch((error) => console.warn("Could not load item categories:", error));
+      return () => { active = false; };
+    }, [activeScope, profile?.householdId]),
+  );
 
   // Sync status listener & focus effect
   useFocusEffect(
@@ -594,7 +609,7 @@ export default function HomeScreen() {
             </Text>
           </Pressable>
 
-          {ITEM_CATEGORIES.map((cat) => {
+          {categories.map((cat) => {
             const isSelected = selectedCategory === cat.label;
             const catStyle = getCategoryStyle(cat.label, isDark);
             return (
@@ -722,6 +737,7 @@ export default function HomeScreen() {
 
       {/* Batch Category Modal */}
       <BatchCategoryModal
+        categories={categories}
         visible={batchCategoryModalVisible}
         selectedCount={selectedItemIds.size}
         onClose={() => setBatchCategoryModalVisible(false)}

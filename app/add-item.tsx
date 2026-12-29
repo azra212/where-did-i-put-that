@@ -5,7 +5,9 @@ import {
   ActivityIndicator,
   Alert,
   Image,
+  Keyboard,
   KeyboardAvoidingView,
+  Modal,
   Platform,
   Pressable,
   ScrollView,
@@ -23,7 +25,15 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import ScreenHeader from "@/components/ScreenHeader";
 import { createItem, generateDuplicateName, getItemById } from "@/lib/itemsRepo";
-import { listLocationsWithMeta, type LocationWithMeta } from "@/lib/locationsRepo";
+import { createLocation, listLocations, listLocationsWithMeta, type LocationWithMeta } from "@/lib/locationsRepo";
+import {
+  createPersonalCategory,
+  inventoryNameKey,
+  isValidInventoryName,
+  listItemCategories,
+  MAX_INVENTORY_NAME_LENGTH,
+  type ItemCategory,
+} from "@/lib/categoriesRepo";
 import { ITEM_CATEGORIES } from "@/lib/categories";
 import { savePhotoLocally } from "@/lib/photoService";
 import { recognizeItemWithGemini } from "@/lib/geminiService";
@@ -31,7 +41,27 @@ import { useEntitlements } from "@/lib/entitlements";
 import { useAuth } from "@/lib/authService";
 import { useColorScheme } from "@/hooks/use-color-scheme";
 import { Colors } from "@/constants/theme";
-import { haptics } from "@/lib/haptics";
+
+const QUICK_CREATE_COPY = {
+  location: {
+    title: "Add new location",
+    name: "Location name",
+    duplicate: "A top-level location with this name already exists.",
+    failed: "Could not create the location. Try again.",
+  },
+  category: {
+    title: "Add new category",
+    name: "Category name",
+    duplicate: "This category name is already in use or reserved.",
+    failed: "Could not create the category. Try again.",
+  },
+  nameRequired: "Enter a name.",
+  nameTooLong: (max: number) => `Use ${max} characters or fewer.`,
+  cancel: "Cancel",
+  create: "Create",
+};
+
+type QuickCreateKind = "location" | "category";
 
 export default function AddItemScreen() {
   const router = useRouter();
@@ -58,6 +88,14 @@ export default function AddItemScreen() {
     preselectedLocationId || null,
   );
   const [locations, setLocations] = useState<LocationWithMeta[]>([]);
+  const [categories, setCategories] = useState<ItemCategory[]>([...ITEM_CATEGORIES]);
+  const [draftReady, setDraftReady] = useState(false);
+  const [quickCreateKind, setQuickCreateKind] = useState<QuickCreateKind | null>(null);
+  const [quickName, setQuickName] = useState("");
+  const [quickError, setQuickError] = useState<string | null>(null);
+  const [quickSaving, setQuickSaving] = useState(false);
+  const quickSaveInProgress = useRef(false);
+  const quickCopy = quickCreateKind ? QUICK_CREATE_COPY[quickCreateKind] : null;
 
   // Photos state (array of local temporary URIs)
   const [attachedPhotos, setAttachedPhotos] = useState<string[]>([]);
@@ -74,12 +112,21 @@ export default function AddItemScreen() {
 
   useEffect(() => {
     async function loadData() {
-      const locs = await listLocationsWithMeta("personal");
-      setLocations(locs);
-      if (preselectedLocationId) {
-        setSelectedLocationId(preselectedLocationId);
-      } else if (locs.length > 0 && !selectedLocationId) {
-        setSelectedLocationId(locs[0].id);
+      const [locationResult, categoryResult] = await Promise.allSettled([
+        listLocationsWithMeta("personal"),
+        listItemCategories(),
+      ]);
+      if (locationResult.status === "fulfilled") {
+        const locs = locationResult.value;
+        setLocations(locs);
+        setSelectedLocationId((current) => current ?? locs[0]?.id ?? null);
+      } else {
+        console.warn("Could not load item locations:", locationResult.reason);
+      }
+      if (categoryResult.status === "fulfilled") {
+        setCategories(categoryResult.value);
+      } else {
+        console.warn("Could not load item categories:", categoryResult.reason);
       }
 
       if (duplicateFromId) {
@@ -105,13 +152,80 @@ export default function AddItemScreen() {
         }
       }
     }
-    loadData();
+    loadData().finally(() => setDraftReady(true));
 
     const timer = setTimeout(() => {
       nameInputRef.current?.focus();
     }, 150);
     return () => clearTimeout(timer);
-  }, []);
+  }, [duplicateFromId]);
+
+  const openQuickCreate = (kind: QuickCreateKind) => {
+    Keyboard.dismiss();
+    setQuickName("");
+    setQuickError(null);
+    setQuickCreateKind(kind);
+  };
+
+  const closeQuickCreate = () => {
+    if (!quickSaveInProgress.current) setQuickCreateKind(null);
+  };
+
+  const saveQuickChoice = async () => {
+    if (!quickCreateKind || quickSaveInProgress.current) return;
+    const label = quickName.trim();
+    const copy = QUICK_CREATE_COPY[quickCreateKind];
+    if (!isValidInventoryName(label)) {
+      setQuickError(label ? QUICK_CREATE_COPY.nameTooLong(MAX_INVENTORY_NAME_LENGTH) : QUICK_CREATE_COPY.nameRequired);
+      return;
+    }
+
+    quickSaveInProgress.current = true;
+    setQuickSaving(true);
+    setQuickError(null);
+    try {
+      if (quickCreateKind === "location") {
+        const personalLocations = await listLocations("personal");
+        const key = inventoryNameKey(label);
+        if (personalLocations.some((loc) => !loc.parentId && inventoryNameKey(loc.name) === key)) {
+          setQuickError(copy.duplicate);
+          return;
+        }
+        const location = await createLocation({ name: label, scope: "personal" });
+        setLocations((current) => [{ ...location, itemCount: 0, breadcrumb: location.name }, ...current]);
+        setSelectedLocationId(location.id);
+      } else {
+        const created = await createPersonalCategory(label);
+        if (!created) {
+          setQuickError(copy.duplicate);
+          return;
+        }
+        setCategories((current) => [created, ...current]);
+        setCategory(created.label);
+      }
+      setQuickCreateKind(null);
+    } catch (error) {
+      console.warn("Could not create item choice:", error);
+      setQuickError(copy.failed);
+    } finally {
+      quickSaveInProgress.current = false;
+      setQuickSaving(false);
+    }
+  };
+
+  const renderQuickCreateChip = (kind: QuickCreateKind) => (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={QUICK_CREATE_COPY[kind].title}
+      accessibilityState={{ disabled: !draftReady }}
+      disabled={!draftReady}
+      onPress={() => openQuickCreate(kind)}
+      style={[styles.choiceChip, { backgroundColor: theme.brandPrimaryMuted, borderColor: theme.brandPrimary }]}
+    >
+      <Icon name="add" size={16} color={theme.textPrimary} />
+      <Text style={[styles.choiceChipText, { color: theme.textPrimary }]}>{QUICK_CREATE_COPY[kind].title}</Text>
+    </Pressable>
+  );
 
   // Camera capture
   const handleTakePhoto = async () => {
@@ -222,8 +336,8 @@ export default function AddItemScreen() {
       }
 
       setAiNote("Gemini AI pre-filled suggestions based on your photo. Please review and choose a location.");
-    } catch (err: any) {
-      Alert.alert("AI Notice", err.message || "Could not analyze image with Gemini. You can still enter details manually.");
+    } catch (err) {
+      Alert.alert("AI Notice", err instanceof Error ? err.message : "Could not analyze image with Gemini. You can still enter details manually.");
     } finally {
       setAiLoading(false);
     }
@@ -260,9 +374,9 @@ export default function AddItemScreen() {
       }
 
       router.back();
-    } catch (err: any) {
+    } catch (err) {
       console.error("Save failed:", err);
-      Alert.alert("Save Error", err.message || "Could not save item.");
+      Alert.alert("Save Error", err instanceof Error ? err.message : "Could not save item.");
     } finally {
       setSaving(false);
     }
@@ -392,10 +506,14 @@ export default function AddItemScreen() {
             horizontal
             showsHorizontalScrollIndicator={false}
             style={styles.horizontalScroll}
+            keyboardShouldPersistTaps="handled"
           >
+            {renderQuickCreateChip("location")}
             {locations.map((loc) => (
               <Pressable
                 key={loc.id}
+                accessibilityRole="radio"
+                accessibilityState={{ checked: selectedLocationId === loc.id }}
                 onPress={() => setSelectedLocationId(loc.id)}
                 style={[
                   styles.choiceChip,
@@ -404,7 +522,7 @@ export default function AddItemScreen() {
                 ]}
               >
                 <Icon
-                  name={(loc.icon as any) || "folder-outline"}
+                  name={(loc.icon || "folder-outline") as React.ComponentProps<typeof Icon>["name"]}
                   size={14}
                   color={selectedLocationId === loc.id ? "#FFFFFF" : theme.brandPrimary}
                 />
@@ -444,10 +562,14 @@ export default function AddItemScreen() {
             horizontal
             showsHorizontalScrollIndicator={false}
             style={styles.horizontalScroll}
+            keyboardShouldPersistTaps="handled"
           >
-            {ITEM_CATEGORIES.map((cat) => (
+            {renderQuickCreateChip("category")}
+            {categories.map((cat) => (
               <Pressable
                 key={cat.label}
+                accessibilityRole="radio"
+                accessibilityState={{ checked: category === cat.label }}
                 onPress={() => setCategory(cat.label)}
                 style={[
                   styles.choiceChip,
@@ -456,7 +578,7 @@ export default function AddItemScreen() {
                 ]}
               >
                 <Icon
-                  name={cat.icon as any}
+                  name={cat.icon}
                   size={14}
                   color={category === cat.label ? "#FFFFFF" : theme.textMuted}
                 />
@@ -580,6 +702,56 @@ export default function AddItemScreen() {
           </TouchableOpacity>
         </View>
       </KeyboardAvoidingView>
+      {quickCopy && (
+        <Modal transparent animationType="fade" visible onRequestClose={closeQuickCreate}>
+          <KeyboardAvoidingView
+            behavior={Platform.OS === "ios" ? "padding" : undefined}
+            style={styles.quickOverlay}
+          >
+            <View accessibilityViewIsModal style={[styles.quickCard, { backgroundColor: theme.card }]}>
+              <Text accessibilityRole="header" style={[styles.quickTitle, { color: theme.textPrimary }]}>
+                {quickCopy.title}
+              </Text>
+              <Text style={[styles.label, { color: theme.textSecondary }]}>{quickCopy.name}</Text>
+              <TextInput
+                accessibilityLabel={quickCopy.name}
+                autoFocus
+                editable={!quickSaving}
+                value={quickName}
+                onChangeText={(value) => {
+                  setQuickName(value);
+                  setQuickError(null);
+                }}
+                onSubmitEditing={saveQuickChoice}
+                returnKeyType="done"
+                style={[styles.input, { backgroundColor: theme.surface, borderColor: theme.border, color: theme.textPrimary }]}
+              />
+              {quickError && (
+                <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={{ color: theme.textPrimary }}>
+                  {quickError}
+                </Text>
+              )}
+              <View style={styles.quickActions}>
+                <Pressable accessibilityRole="button" disabled={quickSaving} onPress={closeQuickCreate} style={styles.quickButton}>
+                  <Text style={[styles.choiceChipText, { color: theme.textPrimary }]}>{QUICK_CREATE_COPY.cancel}</Text>
+                </Pressable>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={QUICK_CREATE_COPY.create}
+                  accessibilityState={{ busy: quickSaving, disabled: quickSaving }}
+                  disabled={quickSaving}
+                  onPress={saveQuickChoice}
+                  style={[styles.quickButton, { backgroundColor: theme.brandPrimaryDark }]}
+                >
+                  {quickSaving
+                    ? <ActivityIndicator color="#FFFFFF" />
+                    : <Text style={[styles.choiceChipText, styles.choiceChipTextActive]}>{QUICK_CREATE_COPY.create}</Text>}
+                </Pressable>
+              </View>
+            </View>
+          </KeyboardAvoidingView>
+        </Modal>
+      )}
     </View>
   );
 }
@@ -727,6 +899,7 @@ const styles = StyleSheet.create({
     marginBottom: 4,
   },
   choiceChip: {
+    minHeight: 48,
     flexDirection: "row",
     alignItems: "center",
     backgroundColor: "#FFFFFF",
@@ -749,6 +922,39 @@ const styles = StyleSheet.create({
   },
   choiceChipTextActive: {
     color: "#FFFFFF",
+  },
+  quickOverlay: {
+    flex: 1,
+    justifyContent: "center",
+    alignItems: "center",
+    backgroundColor: "rgba(0,0,0,0.5)",
+    padding: 16,
+  },
+  quickCard: {
+    width: "100%",
+    maxWidth: 440,
+    padding: 20,
+    borderRadius: 16,
+    gap: 6,
+  },
+  quickTitle: {
+    fontSize: 20,
+    fontWeight: "700",
+  },
+  quickActions: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    justifyContent: "flex-end",
+    gap: 8,
+    marginTop: 8,
+  },
+  quickButton: {
+    minHeight: 48,
+    minWidth: 76,
+    paddingHorizontal: 12,
+    borderRadius: 12,
+    alignItems: "center",
+    justifyContent: "center",
   },
   tagInputRow: {
     flexDirection: "row",

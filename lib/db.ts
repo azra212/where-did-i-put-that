@@ -19,7 +19,7 @@ let inventoryDatabase: Promise<InventoryDatabase> | undefined;
  * Current schema version of Where Is It? database.
  * Increment this when you change tables/columns.
  */
-export const SCHEMA_VERSION = 7;
+export const SCHEMA_VERSION = 8;
 
 async function openInventoryDatabase(): Promise<InventoryDatabase> {
   let databaseName = CURRENT_DB_NAME;
@@ -311,6 +311,15 @@ async function migrateDatabase(database: SQLite.SQLiteDatabase) {
       `);
     }
 
+    if (currentVersion < 8) {
+      await database.execAsync(`
+        CREATE TABLE IF NOT EXISTS personal_categories (
+          nameKey TEXT PRIMARY KEY NOT NULL,
+          name TEXT NOT NULL
+        );
+      `);
+    }
+
     if (currentVersion < SCHEMA_VERSION) {
       await database.execAsync(`PRAGMA user_version = ${SCHEMA_VERSION};`);
     }
@@ -368,6 +377,7 @@ export async function resetDb() {
 
   await database.execAsync("BEGIN TRANSACTION;");
   try {
+    await database.execAsync(`DROP TABLE IF EXISTS personal_categories;`);
     await database.execAsync(`DROP TABLE IF EXISTS photos;`);
     await database.execAsync(`DROP TABLE IF EXISTS items;`);
     await database.execAsync(`DROP TABLE IF EXISTS locations;`);
