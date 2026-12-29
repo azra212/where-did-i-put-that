@@ -44,7 +44,7 @@ npx expo prebuild --clean --platform android --no-install
 (cd android && ./gradlew :app:bundleRelease -PreactNativeArchitectures=arm64-v8a,x86_64)
 ```
 
-The unsigned bundle output is android/app/build/outputs/bundle/release/app-release.aab. Verify the base manifest with bundletool dump manifest. The package must be com.azrail2122.wheredidiputthat and the display name **Where Is It?**. Version code 3 is above the earlier preview (2) and public APK (1). Before upload, check the highest version code in Play Console across all tracks and increment if needed.
+The unsigned bundle output is android/app/build/outputs/bundle/release/app-release.aab. Verify the base manifest with bundletool dump manifest. The package must be com.azrail2122.wheredidiputthat and the display name **Where Is It?**. Version code 4 is above the earlier preview (3) and public APK (1). Before upload, check the highest version code in Play Console across all tracks and increment if needed.
 
 ## Play Console and signing gates
 

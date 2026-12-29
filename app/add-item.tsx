@@ -190,7 +190,7 @@ export default function AddItemScreen() {
           return;
         }
         const location = await createLocation({ name: label, scope: "personal" });
-        setLocations((current) => [{ ...location, itemCount: 0, breadcrumb: location.name }, ...current]);
+        setLocations((current) => [...current, { ...location, itemCount: 0, breadcrumb: location.name }]);
         setSelectedLocationId(location.id);
       } else {
         const created = await createPersonalCategory(label);
@@ -198,7 +198,7 @@ export default function AddItemScreen() {
           setQuickError(copy.duplicate);
           return;
         }
-        setCategories((current) => [created, ...current]);
+        setCategories((current) => [...current, created]);
         setCategory(created.label);
       }
       setQuickCreateKind(null);
@@ -509,7 +509,6 @@ export default function AddItemScreen() {
             style={styles.horizontalScroll}
             keyboardShouldPersistTaps="handled"
           >
-            {renderQuickCreateChip("location")}
             {locations.map((loc) => (
               <Pressable
                 key={loc.id}
@@ -538,6 +537,7 @@ export default function AddItemScreen() {
                 </Text>
               </Pressable>
             ))}
+            {renderQuickCreateChip("location")}
           </ScrollView>
 
           {/* Place Detail */}
@@ -566,7 +566,6 @@ export default function AddItemScreen() {
             style={styles.horizontalScroll}
             keyboardShouldPersistTaps="handled"
           >
-            {renderQuickCreateChip("category")}
             {categories.map((cat) => (
               <Pressable
                 key={cat.label}
@@ -595,6 +594,7 @@ export default function AddItemScreen() {
                 </Text>
               </Pressable>
             ))}
+            {renderQuickCreateChip("category")}
           </ScrollView>
 
           {/* Tags */}

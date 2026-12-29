@@ -4,6 +4,7 @@ import { useI18n } from "@/lib/i18n/provider";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   FlatList,
+  Image,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -383,11 +384,14 @@ export default function HomeScreen() {
         ]}
       >
         <View style={styles.headerTitleRow}>
-          <View>
-            <Text style={[styles.brandTitle, { color: theme.textPrimary }]}>Where Is It?</Text>
-            <Text style={[styles.brandTagline, { color: theme.textSecondary }]}>
-              {t("tagline")}
-            </Text>
+          <View style={styles.brand}>
+            <View style={[styles.brandArtwork, { backgroundColor: theme.brandPrimaryMuted }]}>
+              <Image source={require("@/assets/images/adaptive-icon.png")} style={styles.brandImage} accessible={false} />
+            </View>
+            <View style={styles.brandCopy}>
+              <Text accessibilityRole="header" style={[styles.brandTitle, { color: theme.textPrimary }]}>Where Is It?</Text>
+              <Text style={[styles.brandTagline, { color: theme.textSecondary }]}>{t("tagline")}</Text>
+            </View>
           </View>
 
           {/* Sync Status Badge or Multi-Select Exit */}
@@ -504,7 +508,7 @@ export default function HomeScreen() {
             }}
             accessibilityLabel={t("itemSearch")}
             placeholder={t("itemSearch")}
-            placeholderTextColor={theme.textMuted}
+            placeholderTextColor={theme.textSecondary}
             style={[styles.searchInput, { color: theme.textPrimary }]}
             returnKeyType="search"
           />
@@ -655,6 +659,8 @@ export default function HomeScreen() {
         /* Items FlatList */
         <FlatList
           data={items}
+          style={styles.inventoryList}
+          showsVerticalScrollIndicator={false}
           keyExtractor={(item) => item.id}
           contentContainerStyle={[
             styles.listContainer,
@@ -706,13 +712,12 @@ export default function HomeScreen() {
               coverPhotoUri={item.coverPhotoUri}
               photoCount={item.photoCount}
               datetime={item.createdAt}
+              showDate={false}
               isSelectMode={isSelectMode}
               isSelected={selectedItemIds.has(item.id)}
               onSelect={handleToggleSelect}
               onPress={(id) => setViewItemId(id)}
               onEdit={(id) => router.push(`/edit-item/${id}`)}
-              onDuplicate={handleDuplicate}
-              onDelete={confirmDelete}
               onToggleFavorite={handleToggleFavorite}
               onLongPress={(id) => handleStartSelectMode(id)}
             />
@@ -805,8 +810,31 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
     marginBottom: 12,
   },
+  brand: {
+    flex: 1,
+    minWidth: 0,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+  },
+  brandArtwork: {
+    width: 45,
+    height: 45,
+    borderRadius: 14,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  brandImage: {
+    width: 56,
+    height: 56,
+    resizeMode: "contain",
+  },
+  brandCopy: {
+    flex: 1,
+    minWidth: 0,
+  },
   brandTitle: {
-    fontSize: 24,
+    fontSize: 23,
     fontWeight: "800",
     letterSpacing: -0.5,
   },
@@ -858,11 +886,11 @@ const styles = StyleSheet.create({
   searchBar: {
     flexDirection: "row",
     alignItems: "center",
-    borderWidth: 1.5,
-    borderRadius: 12,
+    borderWidth: 1,
+    borderRadius: 14,
     paddingHorizontal: 12,
-    height: 44,
-    marginBottom: 10,
+    minHeight: 48,
+    marginBottom: 8,
   },
   searchInput: {
     flex: 1,
@@ -910,6 +938,7 @@ const styles = StyleSheet.create({
     paddingVertical: 4,
   },
   filterChip: {
+    minHeight: 40,
     borderRadius: 20,
     borderWidth: 1,
     paddingHorizontal: 12,
@@ -924,8 +953,14 @@ const styles = StyleSheet.create({
   filterChipTextActive: {
     color: "#FFFFFF",
   },
+  inventoryList: {
+    width: "100%",
+    maxWidth: 720,
+    alignSelf: "center",
+  },
   listContainer: {
-    padding: 16,
+    paddingHorizontal: 16,
+    paddingTop: 12,
   },
   undoSnackbar: {
     position: "absolute",

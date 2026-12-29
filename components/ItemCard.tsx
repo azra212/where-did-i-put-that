@@ -1,7 +1,7 @@
 import { useI18n } from "@/lib/i18n/provider";
 // components/ItemCard.tsx
 import React from "react";
-import { View, Text, Pressable, Image, StyleSheet } from "react-native";
+import { View, Text, TouchableOpacity, Image, StyleSheet } from "react-native";
 import { Ionicons as Icon } from "@expo/vector-icons";
 import { categoryLabel, ITEM_CATEGORIES } from "@/lib/categories";
 import { useColorScheme } from "@/hooks/use-color-scheme";
@@ -19,6 +19,7 @@ export type ItemCardProps = {
   coverPhotoUri?: string | null;
   photoCount?: number;
   datetime: string;
+  showDate?: boolean;
   isSelectMode?: boolean;
   isSelected?: boolean;
   onSelect?: (id: string) => void;
@@ -41,6 +42,7 @@ export default function ItemCard({
   coverPhotoUri,
   photoCount = 0,
   datetime,
+  showDate = true,
   isSelectMode = false,
   isSelected = false,
   onSelect,
@@ -80,11 +82,11 @@ export default function ItemCard({
     }
   };
 
-  const dateLabel = formatDate(datetime, { day: "numeric", month: "short" });
+  const dateLabel = showDate ? formatDate(datetime, { day: "numeric", month: "short" }) : "";
   const displayCategory = categoryLabel(t, category);
   const cardLabel = [title, location, displayCategory, description, ...tags.slice(0, 2), dateLabel,
     photoCount > 1 ? count("photos", photoCount) : ""].filter(Boolean).join(", ");
-  const borderColor = isSelected ? theme.brandPrimary : isDark ? "#42494D" : "#D4DDDA";
+  const borderColor = isSelected ? theme.brandPrimary : theme.border;
 
   return (
     <View
@@ -96,17 +98,15 @@ export default function ItemCard({
         },
       ]}
     >
-      <Pressable
+      <TouchableOpacity
         accessibilityRole={isSelectMode ? "checkbox" : "button"}
         accessibilityState={isSelectMode ? { checked: isSelected } : undefined}
         accessibilityLabel={cardLabel}
         onPress={handlePress}
         onLongPress={handleLongPress}
         delayLongPress={300}
-        style={({ pressed }) => [
-          styles.cardBody,
-          pressed && { backgroundColor: theme.surfaceHover },
-        ]}
+        activeOpacity={0.72}
+        style={styles.cardBody}
       >
         {isSelectMode && (
           <View
@@ -160,60 +160,66 @@ export default function ItemCard({
             >
               {displayCategory}
             </Text>
-            {!!dateLabel && <Text style={[styles.dateText, { color: theme.textSecondary }]}>{dateLabel}</Text>}
+
           </View>
-          {tags.length > 0 && (
+          {(tags.length > 0 || !!dateLabel) && (
             <View style={styles.tagsRow}>
               {tags.slice(0, 2).map((tag, index) => (
                 <Text key={index} numberOfLines={1} style={[styles.tagBadge, { backgroundColor: theme.surface, color: theme.textSecondary }]}>
                   #{tag}
                 </Text>
               ))}
+              {!!dateLabel && (
+                <Text style={[styles.dateText, { color: theme.textSecondary }]}>{dateLabel}</Text>
+              )}
             </View>
           )}
         </View>
-      </Pressable>
+      </TouchableOpacity>
 
       {!isSelectMode && (onToggleFavorite || onDuplicate || onDelete) && (
-        <View style={[styles.actionsContainer, { borderStartColor: borderColor }]}>
+        <View style={styles.actionsContainer}>
           {onToggleFavorite && (
-            <Pressable
+            <TouchableOpacity
               accessibilityRole="button"
               accessibilityLabel={isFavorite ? t("unfavorite") : t("favorite")}
               onPress={() => {
                 haptics.lightImpact();
                 onToggleFavorite(id);
               }}
-              style={({ pressed }) => [styles.actionButton, pressed && { backgroundColor: theme.surfaceHover }]}
+              activeOpacity={0.6}
+              style={styles.actionButton}
             >
               <Icon name={isFavorite ? "star" : "star-outline"} size={19} color={isFavorite ? theme.accentAmber : theme.icon} />
-            </Pressable>
+            </TouchableOpacity>
           )}
           {onDuplicate && (
-            <Pressable
+            <TouchableOpacity
               accessibilityRole="button"
               accessibilityLabel={t("duplicateItem")}
               onPress={() => {
                 haptics.mediumImpact();
                 onDuplicate(id);
               }}
-              style={({ pressed }) => [styles.actionButton, pressed && { backgroundColor: theme.surfaceHover }]}
+              activeOpacity={0.6}
+              style={styles.actionButton}
             >
               <Icon name="copy-outline" size={17} color={theme.icon} />
-            </Pressable>
+            </TouchableOpacity>
           )}
           {onDelete && (
-            <Pressable
+            <TouchableOpacity
               accessibilityRole="button"
               accessibilityLabel={t("delete")}
               onPress={() => {
                 haptics.warningNotification();
                 onDelete(id);
               }}
-              style={({ pressed }) => [styles.actionButton, pressed && { backgroundColor: theme.surfaceHover }]}
+              activeOpacity={0.6}
+              style={styles.actionButton}
             >
               <Icon name="trash-outline" size={17} color={theme.icon} />
-            </Pressable>
+            </TouchableOpacity>
           )}
         </View>
       )}
@@ -223,34 +229,37 @@ export default function ItemCard({
 
 const styles = StyleSheet.create({
   card: {
-    borderRadius: 16,
+    borderRadius: 18,
     borderWidth: 1,
-    marginBottom: 12,
+    marginBottom: 10,
+    width: "100%",
     flexDirection: "row",
     overflow: "hidden",
   },
   cardBody: {
     flex: 1,
-    minHeight: 108,
+    minHeight: 96,
     minWidth: 0,
     flexDirection: "row",
-    alignItems: "flex-start",
-    padding: 12,
-    gap: 10,
+    alignItems: "center",
+    paddingVertical: 12,
+    paddingStart: 12,
+    paddingEnd: 4,
+    gap: 12,
   },
   checkboxCircle: {
     width: 22,
     height: 22,
-    marginTop: 4,
     borderRadius: 11,
     borderWidth: 2,
     alignItems: "center",
     justifyContent: "center",
   },
   thumbnail: {
-    width: 64,
-    height: 64,
-    borderRadius: 12,
+    width: 58,
+    height: 58,
+    borderRadius: 14,
+    flexShrink: 0,
     overflow: "hidden",
     alignItems: "center",
     justifyContent: "center",
@@ -284,7 +293,8 @@ const styles = StyleSheet.create({
   },
   title: {
     fontSize: 16,
-    fontWeight: "700",
+    fontWeight: "800",
+    letterSpacing: -0.25,
   },
   locationRow: {
     flexDirection: "row",
@@ -309,7 +319,7 @@ const styles = StyleSheet.create({
     maxWidth: "100%",
     paddingHorizontal: 7,
     paddingVertical: 2,
-    borderRadius: 7,
+    borderRadius: 20,
     borderWidth: 1,
     fontSize: 11,
     fontWeight: "700",
@@ -317,7 +327,8 @@ const styles = StyleSheet.create({
   tagsRow: {
     flexDirection: "row",
     flexWrap: "wrap",
-    gap: 4,
+    alignItems: "center",
+    gap: 6,
   },
   tagBadge: {
     maxWidth: "100%",
@@ -331,8 +342,9 @@ const styles = StyleSheet.create({
     fontSize: 11,
   },
   actionsContainer: {
-    borderStartWidth: 1,
     justifyContent: "center",
+    alignItems: "center",
+    paddingEnd: 3,
   },
   actionButton: {
     width: 48,

@@ -20,7 +20,7 @@ import { useFocusEffect } from "@react-navigation/native";
 import { useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useColorScheme } from "@/hooks/use-color-scheme";
-import { Colors } from "@/constants/theme";
+import { Colors, getCategoryStyle } from "@/constants/theme";
 import { haptics } from "@/lib/haptics";
 import EmptyState from "@/components/EmptyState";
 
@@ -44,6 +44,16 @@ const LOCATION_ICONS = [
   "car-outline",
   "gift-outline",
 ] as const;
+
+const ROOM_ICON_PALETTES: Partial<Record<string, string>> = {
+  water: "Electronics",
+  bed: "Supplies",
+  car: "Sports",
+  restaurant: "Kitchen",
+  tv: "Electronics",
+  briefcase: "Documents",
+  cube: "Keepsakes",
+};
 
 const LOCATION_COLORS = [
   "#4F8A8B",
@@ -418,6 +428,7 @@ export default function LocationsScreen() {
       <FlatList
         data={filteredLocations}
         numColumns={2}
+        showsVerticalScrollIndicator={false}
         style={styles.grid}
         columnWrapperStyle={styles.gridRow}
         keyboardShouldPersistTaps="handled"
@@ -466,26 +477,26 @@ export default function LocationsScreen() {
             : "";
           const countLabel = count("items", item.itemCount);
           const iconName = item.icon as React.ComponentProps<typeof Icon>["name"];
+          const preset = ROOM_ICON_PALETTES[item.icon];
           const accent = /^#[0-9a-f]{6}$/i.test(item.color) ? item.color : theme.brandPrimary;
+          const iconSurface = preset && accent === DEFAULT_FORM.color
+            ? getCategoryStyle(preset, isDark).backgroundColor
+            : `${accent}${isDark ? "35" : "1F"}`;
 
           return (
             <View style={styles.gridCell}>
-              <View style={[styles.locationCard, { borderColor: theme.border }]}>
-                <Pressable
+              <View style={[styles.locationCard, { borderColor: theme.border, backgroundColor: theme.card }]}>
+                <TouchableOpacity
                   accessibilityRole="button"
-                  accessibilityLabel={[item.name, parentPath, item.description, countLabel]
-                    .filter(Boolean)
-                    .join(", ")}
+                  accessibilityLabel={[item.name, parentPath, item.description, countLabel].filter(Boolean).join(", ")}
+                  activeOpacity={0.72}
                   onPress={() => {
                     haptics.selection();
                     router.push(`/location/${item.id}`);
                   }}
-                  style={({ pressed }) => [
-                    styles.cardContent,
-                    { backgroundColor: pressed ? theme.surfaceHover : theme.card },
-                  ]}
+                  style={styles.cardContent}
                 >
-                  <View style={[styles.iconContainer, { backgroundColor: `${accent}${isDark ? "35" : "1F"}` }]}>
+                  <View style={[styles.iconContainer, { backgroundColor: iconSurface }]}>
                     <Icon
                       name={Object.prototype.hasOwnProperty.call(Icon.glyphMap, iconName) ? iconName : "folder-outline"}
                       size={22}
@@ -496,9 +507,12 @@ export default function LocationsScreen() {
                     {item.name}
                   </Text>
                   {!!parentPath && (
-                    <Text style={[styles.cardDetail, { color: theme.textSecondary }]} numberOfLines={1} ellipsizeMode="middle">
-                      {parentPath}
-                    </Text>
+                    <View style={styles.pathRow}>
+                      <Icon name="git-branch-outline" color={theme.icon} size={12} />
+                      <Text style={[styles.cardDetail, { color: theme.textSecondary }]} numberOfLines={1} ellipsizeMode="middle">
+                        {parentPath}
+                      </Text>
+                    </View>
                   )}
                   {!!item.description && (
                     <Text style={[styles.cardDetail, { color: theme.textSecondary }]} numberOfLines={1}>
@@ -506,27 +520,24 @@ export default function LocationsScreen() {
                     </Text>
                   )}
                   <View style={styles.cardFooter}>
-                    <Text style={[styles.countText, { color: theme.badgeText, backgroundColor: theme.badgeBackground }]}>
-                      {countLabel}
-                    </Text>
-                    <Icon name="chevron-forward" size={14} color={theme.icon} />
+                    <Text style={[styles.countText, { color: theme.badgeText }]}>{countLabel}</Text>
+                    <View style={[styles.openIcon, { backgroundColor: theme.surface }]}>
+                      <Icon name="chevron-forward" size={14} color={theme.icon} />
+                    </View>
                   </View>
-                </Pressable>
-                <Pressable
+                </TouchableOpacity>
+                <TouchableOpacity
                   accessibilityRole="button"
                   accessibilityLabel={t("editNamedLocation", { name: item.name })}
+                  activeOpacity={0.6}
                   onPress={() => {
                     haptics.selection();
                     openEditModal(item);
                   }}
-                  style={({ pressed }) => [
-                    styles.iconButton,
-                    styles.editIconBtn,
-                    pressed && { backgroundColor: theme.surfaceHover },
-                  ]}
+                  style={[styles.iconButton, styles.editIconBtn]}
                 >
-                  <Icon name="pencil-outline" size={17} color={theme.icon} />
-                </Pressable>
+                  <Icon name="pencil-outline" size={16} color={theme.icon} />
+                </TouchableOpacity>
               </View>
             </View>
           );
@@ -706,58 +717,72 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
   },
   gridRow: {
-    marginBottom: 12,
+    marginBottom: 10,
   },
   gridCell: {
     width: "50%",
-    paddingHorizontal: 6,
+    paddingHorizontal: 5,
   },
   loading: {
     marginTop: 32,
   },
   locationCard: {
     flex: 1,
-    borderRadius: 16,
+    borderRadius: 18,
     borderWidth: 1,
     overflow: "hidden",
   },
   cardContent: {
     flexGrow: 1,
-    minHeight: 138,
-    borderRadius: 15,
-    padding: 12,
+    minHeight: 132,
+    paddingHorizontal: 12,
+    paddingTop: 11,
+    paddingBottom: 9,
   },
   iconContainer: {
     width: 40,
     height: 40,
-    borderRadius: 12,
+    borderRadius: 13,
     alignItems: "center",
     justifyContent: "center",
-    marginBottom: 10,
+    marginBottom: 8,
   },
   locationName: {
     fontSize: 16,
-    fontWeight: "700",
+    fontWeight: "800",
+    letterSpacing: -0.2,
+  },
+  pathRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    marginTop: 2,
+    gap: 4,
   },
   cardDetail: {
     fontSize: 12,
-    marginTop: 3,
+    flexShrink: 1,
+    marginTop: 2,
   },
   cardFooter: {
     flexGrow: 1,
     flexDirection: "row",
     alignItems: "flex-end",
     justifyContent: "space-between",
-    gap: 4,
-    paddingTop: 10,
+    gap: 5,
+    paddingTop: 7,
   },
   countText: {
     flexShrink: 1,
     fontSize: 12,
     fontWeight: "600",
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 8,
+    paddingBottom: 4,
+  },
+  openIcon: {
+    width: 26,
+    height: 26,
+    borderRadius: 13,
+    alignItems: "center",
+    justifyContent: "center",
   },
   iconButton: {
     width: 48,
