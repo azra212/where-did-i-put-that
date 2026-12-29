@@ -169,7 +169,7 @@ export default function ItemCard({
           )}
           <View style={styles.metaRow}>
             <Text
-              style={[styles.categoryBadge, { color: catStyle.color, backgroundColor: catStyle.backgroundColor, borderColor: catStyle.borderColor }]}
+              style={[styles.categoryBadge, { color: theme.textPrimary, backgroundColor: catStyle.backgroundColor, borderColor: catStyle.borderColor }]}
               numberOfLines={2}
             >
               {category}
